@@ -4,7 +4,7 @@
 
 An organizer needs to publish events, control ticket capacity and apply its own fees, branding and cancellation rules. An attendee needs one account across organizers. A shared platform reduces duplicated infrastructure while introducing a risk that an organizer can see or change another company's data. A flash sale introduces a second risk when concurrent purchases compete for the last seats.
 
-The first milestone establishes authenticated access and tenant isolation. Later milestones address inventory consistency, payment failures, ticket issuance and reporting. The current Catalog response is a stub.
+The first milestone establishes authenticated access and tenant isolation. Catalog now supports draft creation, ticket definitions, moderation and public search. Later milestones address inventory consistency, payment failures, ticket issuance and reporting.
 
 ### System context
 
@@ -19,7 +19,7 @@ flowchart LR
     Hub -.-> Storage[Ticket storage]
 ```
 
-### Local deployment through Step 5
+### Local deployment through Step 6
 
 ```mermaid
 flowchart LR
@@ -29,6 +29,9 @@ flowchart LR
     Gateway --> Registry[(Registry with RLS)]
     Migrate[Migration job] --> Registry
     Gateway --> Catalog
+    Catalog --> Events[(Catalog and outbox)]
+    Relay --> Events
+    Relay --> Broker[RabbitMQ]
     Gateway --> Collector
     Catalog --> Collector
     Collector --> Jaeger
@@ -36,9 +39,8 @@ flowchart LR
     Grafana --> Prometheus
     Grafana --> Jaeger
     subgraph Provisioned for later steps
-        Broker[RabbitMQ]
         Redis
-        Databases[Catalog, Booking, Payment, Notification and Reporting databases]
+        Databases[Booking, Payment, Notification and Reporting databases]
     end
 ```
 

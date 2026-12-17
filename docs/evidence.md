@@ -27,6 +27,12 @@ See [ADR-09](adr/09-managed-services.md), gateway/identity.py, gateway/provider.
 
 The existing local registry migrated successfully and a clean disposable database accepted the migration twice. All 21 tests passed, including four database isolation tests. The restricted login could not read, update, delete or insert across tenants. Missing context and connection reuse after commit and rollback were tested. The live identity smoke test confirmed that forged headers, query parameters and body fields could not redirect tenant A to tenant B. Repeated seeding skipped both previously created demo organizers. Ruff and all four import contracts passed.
 
+## Step 06 · Catalog
+
+[ADR-08](adr/08-search.md) covers search, lifecycle and communication. The Catalog implementation lives in services/catalog with user blocking in gateway/identity.py. The generated contracts are in contracts/*.openapi.json.
+
+All 27 tests passed including six integration tests. tests/test_catalog.py covers domain rules, fake repository use cases and OpenAPI drift. tests/integration/test_catalog_flow.py verified PostgreSQL isolation, all search filters, moderation, cancellation and delivery of four event types to an isolated RabbitMQ queue with trace headers. The live identity script exercised gateway draft CRUD, ticket creation, denied cross-tenant access, moderator permissions and blocking an existing token. Ruff and all four import contracts passed.
+
 ## Requirements mapping
 
 The supplied checklist references FR1–FR11 without their definitions. Add one row per official requirement when the wording is available. Record its ADR, code path, test and result. For each measurable quality requirement include the target, workload, observed value and evidence location.

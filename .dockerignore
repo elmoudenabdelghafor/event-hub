@@ -5,7 +5,11 @@
 !gateway/migrations/*.sql
 !libs/
 !libs/**/*.py
+!libs/platform_common/outbox.sql
+!contracts/
+!contracts/*.py
 !services/
 !services/catalog/
 !services/catalog/**/*.py
+!services/catalog/**/*.sql
 **/__pycache__

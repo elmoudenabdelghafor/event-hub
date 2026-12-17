@@ -16,7 +16,9 @@ def configure():
     if path.exists():
         keys = {line.partition("=")[0].strip() for line in path.read_text().splitlines()}
         missing = [k for k in ("AUTH_JWT_SECRET", "AUTH_DB_PASSWORD", "REGISTRY_DB_PASSWORD",
-                               "REGISTRY_APP_PASSWORD", "DEMO_ADMIN_PASSWORD")
+                               "REGISTRY_APP_PASSWORD", "DEMO_ADMIN_PASSWORD",
+                               "CATALOG_APP_PASSWORD", "CATALOG_RELAY_PASSWORD",
+                               "CATALOG_INTERNAL_KEY")
                    if k not in keys]
         if missing:
             with path.open("a", encoding="utf-8") as stream:
@@ -41,7 +43,8 @@ def smoke():
     address = compose("port", "gateway", "8000")
     with urlopen(f"http://{address}/api/events", timeout=6) as response:
         trace_id = response.headers["X-Trace-Id"]
-        if not trace_id or json.load(response) != {"service": "catalog", "events": []}:
+        body = json.load(response)
+        if not trace_id or body.get("service") != "catalog" or not isinstance(body.get("events"), list):
             raise RuntimeError("Unexpected gateway response")
     deadline = time.monotonic() + 60
     while time.monotonic() < deadline:

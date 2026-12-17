@@ -12,7 +12,7 @@ python scripts/local.py up
 
 The first run generates an ignored .env with random local passwords. If you already have .env, fill in all values listed in .env.example. Keep the passwords for existing database volumes. The launcher builds the APIs, waits for Compose and checks both services in Jaeger and their JSON logs. It prints the trace link on success.
 
-- [Gateway events](http://127.0.0.1:8000/api/events) returns an empty Catalog listing for Step 2. Check the X-Trace-Id response header.
+- [Gateway events](http://127.0.0.1:8000/api/events) lists published events. Check the X-Trace-Id response header.
 - [Jaeger](http://127.0.0.1:16686) shows the gateway and Catalog spans.
 - [Prometheus](http://127.0.0.1:9090/targets) scrapes itself and the collector.
 - [Grafana](http://127.0.0.1:13000) uses admin and GF_SECURITY_ADMIN_PASSWORD from .env. If Windows blocks the host port, set `GRAFANA_PORT` to an available port in .env and rerun startup.
@@ -49,6 +49,29 @@ Run `python scripts/local.py up` to generate missing credentials and apply versi
 Run `python scripts/local.py seed` or `make seed` to create Rabat Live (rabat@example.com, full refunds, 2% fee) and Casa Arts (casa@example.com, no refunds, 3.5% fee). Both demo admins use the local DEMO_ADMIN_PASSWORD in .env. Keep these accounts local. Seeding again preserves existing settings and passwords.
 
 Use `python scripts/local.py identity` for the live two-tenant API test and `python scripts/checks.py integration` for direct SQL isolation tests in disposable containers.
+
+## Catalog walkthrough
+
+Use [Swagger UI](http://localhost:8000/docs) with a seeded tenant admin. Run `python scripts/local.py up` first to apply migrations. The demo seed creates organizers and leaves the event list empty until approval.
+
+1. Call `POST /api/tenant/events` with the following draft and save its id and tenant_id.
+
+```json
+{
+  "title": "Rabat Jazz Night",
+  "description": "Live concert",
+  "starts_at": "2030-05-04T20:00:00Z",
+  "category": "Music",
+  "city": "Rabat"
+}
+```
+
+2. Call `POST /api/tenant/events/{key}/tickets` with `{"name":"General","price_minor":2500,"capacity":100}`. Use integer minor units. The demo assumes Moroccan dirhams, so 2500 means 25 MAD.
+3. As a platform administrator, review `GET /api/moderation/tenants/{tenant}/events`. Call `POST /api/moderation/tenants/{tenant}/events/{key}/{action}` with action `approve`. The other actions are `suspend` and `remove`.
+4. [Search the public catalog](http://localhost:8000/api/events?q=jazz&day=2030-05-04&city=Rabat&category=Music). The day filter is UTC. Details are available at `GET /api/events/{key}`.
+5. Organizers may replace draft details with PUT, delete drafts with DELETE, or cancel using `POST /api/tenant/events/{key}/cancel`. Platform admins may block or unblock authenticated access using `PUT /api/moderation/users/{subject}/block?blocked=true` or `false`.
+
+See [Catalog architecture and messages](docs/adr/08-search.md), [gateway OpenAPI](contracts/gateway.openapi.json) and [internal OpenAPI](contracts/catalog.openapi.json). Regenerate specs with `python -m scripts.openapi`. The relay sends approved ticket definitions and lifecycle messages to RabbitMQ. Booking consumption is pending.
 
 ## Local tests
 

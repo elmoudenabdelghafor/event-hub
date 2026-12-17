@@ -3,6 +3,7 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY libs libs
+COPY contracts contracts
 COPY gateway gateway
 COPY services/catalog services/catalog
 ENTRYPOINT ["python","-m","uvicorn","--host","0.0.0.0","--port","8000","--no-access-log","--log-level","warning"]

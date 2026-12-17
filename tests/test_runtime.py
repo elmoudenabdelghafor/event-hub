@@ -17,7 +17,9 @@ from services.catalog.bootstrap.main import app as catalog
 
 
 class RuntimeTests(unittest.TestCase):
-    def test_gateway_catalog_trace(self):
+    @patch("services.catalog.bootstrap.main.repository")
+    def test_gateway_catalog_trace(self, repo):
+        repo.return_value.__enter__.return_value.search.return_value = []
         exporter = InMemorySpanExporter()
         for api in (gateway.app, catalog):
             api.state.provider.add_span_processor(SimpleSpanProcessor(exporter))

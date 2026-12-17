@@ -48,6 +48,8 @@ async def current(auth: HTTPAuthorizationCredentials | None = Depends(bearer)):
     if not auth:
         raise HTTPException(401, "Sign in required", headers={"WWW-Authenticate": "Bearer"})
     subject, role, tenant = verify(auth.credentials)
+    if await run_in_threadpool(registry.blocked, subject):
+        raise HTTPException(403, "Account blocked")
     if tenant is None:
         yield Principal(subject, role, None, None)
         return
@@ -115,3 +117,12 @@ def tenant(user: Principal = Depends(require("tenant_admin", "organizer_staff"))
 @router.put("/tenant/config")
 def configure(config: registry.Settings, user: Principal = Depends(require("tenant_admin"))):
     return registry.update(user.tenant, config)
+
+
+@router.put("/moderation/users/{subject}/block")
+def moderate_user(subject: UUID, blocked: bool,
+                  user: Principal = Depends(require("platform_admin"))):
+    if subject == user.subject:
+        raise HTTPException(409, "Cannot block your own account")
+    registry.set_block(subject, blocked)
+    return {"subject": subject, "blocked": blocked}

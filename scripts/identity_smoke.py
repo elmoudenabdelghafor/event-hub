@@ -79,9 +79,35 @@ def run():
                  {"branding": "Denied", "tenant_id": str(uuid4())}, 422)
             if call("GET", "tenant/events", worker)["tenant_id"] != tenant:
                 raise RuntimeError("Wrong tenant in Catalog")
+            details = {"title": "Test", "starts_at": "2030-05-04T20:00:00Z",
+                       "category": "Music", "city": "Rabat"}
+            draft = call("POST", "tenant/events", worker, details, 201)
+            key = draft["id"]
+            path = f"tenant/events/{key}"
+            moderation = f"moderation/tenants/{tenant}/events"
+            try:
+                call("GET", f"events/{key}", expected=404)
+                call("GET", path, manager_b, expected=404)
+                call("DELETE", path, manager_b, expected=404)
+                call("POST", f"{moderation}/{key}/approve", manager, expected=403)
+                call("PUT", path, manager, details | {"title": "Updated"})
+                call("POST", path + "/tickets", manager,
+                     {"name": "Free", "price_minor": 0, "capacity": 10}, 201)
+                if call("GET", moderation, platform)["events"][0]["title"] != "Updated":
+                    raise RuntimeError("Unexpected moderation view")
+            finally:
+                call("DELETE", path, manager)
+            print("Verified draft CRUD, ticket types and platform review permissions")
             visitor = account("visitor")
             created.append(call("POST", "auth/register", data=visitor, expected=201)["subject"])
             attendee = login(visitor, "attendee")
+            block = f"moderation/users/{created[-1]}/block"
+            call("PUT", block + "?blocked=true", platform)
+            try:
+                call("GET", "me", attendee, expected=403)
+            finally:
+                call("PUT", block + "?blocked=false", platform)
+            call("GET", "me", attendee)
             call("POST", "tenants", attendee, body, 403)
             call("GET", "tenant", attendee, expected=403)
             call("GET", "tenant", expected=401)

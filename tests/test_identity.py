@@ -13,6 +13,7 @@ from gateway.main import app
 
 class IdentityTests(unittest.TestCase):
     def setUp(self):
+        self.enterContext(patch("gateway.registry.blocked", return_value=False))
         self.key = secrets.token_hex(32)
         self.tenant = str(uuid4())
         self.claims = dict(iss="test", sub=str(uuid4()), aud="authenticated",
@@ -43,12 +44,12 @@ class IdentityTests(unittest.TestCase):
         self.assertEqual(response.status_code, 403)
 
     @patch("gateway.registry.lookup", return_value={"name": "test"})
-    @patch("gateway.main.catalog_events")
+    @patch("gateway.main.forward")
     def test_forged_header(self, events, lookup):
-        events.return_value = {}
+        events.return_value = {"events": [], "tenant_id": self.tenant}
         response = self.client.get("/api/tenant/events", headers=self.headers())
         self.assertEqual(response.status_code, 200)
-        events.assert_awaited_once_with({"X-Tenant-Id": self.tenant})
+        self.assertEqual(str(events.await_args.args[2]), self.tenant)
 
     def test_password_not_echoed_or_role_accepted(self):
         password = secrets.token_hex(16)

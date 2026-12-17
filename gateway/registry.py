@@ -68,3 +68,17 @@ def update(tenant: UUID, config: Settings):
         db.execute("UPDATE tenants SET config=%s WHERE id=%s",
                    (Jsonb(config.model_dump()), tenant))
     return config
+
+
+def blocked(subject: UUID):
+    with psycopg.connect(connect_timeout=4) as db:
+        return bool(db.execute("SELECT 1 FROM blocked_users WHERE subject=%s", (subject,)).fetchone())
+
+
+def set_block(subject: UUID, block: bool):
+    with psycopg.connect(connect_timeout=4) as db:
+        if block:
+            db.execute("INSERT INTO blocked_users(subject) VALUES (%s) ON CONFLICT DO NOTHING",
+                       (subject,))
+        else:
+            db.execute("DELETE FROM blocked_users WHERE subject=%s", (subject,))

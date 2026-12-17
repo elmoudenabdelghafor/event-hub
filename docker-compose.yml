@@ -22,6 +22,7 @@ services:
       AUTH_ISSUER: http://auth:9999
       AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:?Run python scripts/local.py up}
       PGHOST: registry-db
+      CATALOG_INTERNAL_KEY: ${CATALOG_INTERNAL_KEY:?Run python scripts/local.py up}
       PGUSER: eventhub_registry
       PGDATABASE: registry
       PGPASSWORD: ${REGISTRY_APP_PASSWORD:?Run python scripts/local.py up}
@@ -86,7 +87,45 @@ services:
   catalog:
     <<: *api
     command: ["services.catalog.bootstrap.main:app"]
-    depends_on: [collector]
+    environment:
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://collector:4318
+      PGHOST: catalog-db
+      PGDATABASE: catalog
+      PGUSER: catalog_app
+      PGPASSWORD: ${CATALOG_APP_PASSWORD}
+      CATALOG_INTERNAL_KEY: ${CATALOG_INTERNAL_KEY}
+    depends_on:
+      collector:
+        condition: service_started
+      catalog-migrate:
+        condition: service_completed_successfully
+  catalog-migrate:
+    build: .
+    entrypoint: ["python", "-m", "services.catalog.bootstrap.migrate"]
+    environment:
+      PGHOST: catalog-db
+      PGDATABASE: catalog
+      PGUSER: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      CATALOG_APP_PASSWORD: ${CATALOG_APP_PASSWORD:?Missing Catalog credentials}
+      CATALOG_RELAY_PASSWORD: ${CATALOG_RELAY_PASSWORD:?Missing relay credentials}
+    depends_on:
+      catalog-db:
+        condition: service_healthy
+  catalog-relay:
+    build: .
+    entrypoint: ["python", "-m", "services.catalog.bootstrap.relay"]
+    environment:
+      PGHOST: catalog-db
+      PGDATABASE: catalog
+      PGUSER: catalog_relay
+      PGPASSWORD: ${CATALOG_RELAY_PASSWORD}
+      RABBITMQ_PASSWORD: ${RABBITMQ_DEFAULT_PASS}
+    depends_on:
+      catalog-migrate:
+        condition: service_completed_successfully
+      rabbitmq:
+        condition: service_healthy
   catalog-db:
     <<: *db
     environment:
