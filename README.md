@@ -42,6 +42,14 @@ For manual use, run `docker compose exec gateway python -m gateway.bootstrap` an
 
 See [ADR-09](docs/adr/09-managed-services.md) for local limitations and deployment decisions.
 
+## Tenant isolation and demo accounts
+
+Run `python scripts/local.py up` to generate missing credentials and apply versioned registry migrations. The registry-migrate container should exit with code 0. The gateway runs under a separate restricted login. See [tenant context and RLS](docs/adr/02-isolation.md) and [report draft](docs/report.md).
+
+Run `python scripts/local.py seed` or `make seed` to create Rabat Live (rabat@example.com, full refunds, 2% fee) and Casa Arts (casa@example.com, no refunds, 3.5% fee). Both demo admins use the local DEMO_ADMIN_PASSWORD in .env. Keep these accounts local. Seeding again preserves existing settings and passwords.
+
+Use `python scripts/local.py identity` for the live two-tenant API test and `python scripts/checks.py integration` for direct SQL isolation tests in disposable containers.
+
 ## Local tests
 
 Use an activated virtual environment. These tests run without Docker and verify the HTTP call and trace relationships with an in-memory exporter.

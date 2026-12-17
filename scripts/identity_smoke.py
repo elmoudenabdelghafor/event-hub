@@ -2,7 +2,8 @@
 import os
 import secrets
 import time
-from uuid import uuid4
+from uuid import UUID, uuid4
+from libs.platform_common.tenant import tenant_scope
 
 import httpx
 import jwt
@@ -15,14 +16,15 @@ def run():
         raise RuntimeError("Requires the local Supabase container")
     prefix = uuid4().hex
     created = []
-    tenant = None
+    tenants = {}
+    forged = str(uuid4())
 
     def account(role):
         return {"email": f"{prefix}-{role}@example.com", "password": secrets.token_hex(20)}
 
     with httpx.Client(base_url="http://localhost:8000/api/", timeout=10, trust_env=False) as api:
         def call(method, path, token=None, data=None, expected=200):
-            headers = {"X-Tenant-Id": str(uuid4())}
+            headers = {"X-Tenant-Id": forged}
             if token:
                 headers["Authorization"] = f"Bearer {token}"
             response = api.request(method, path, headers=headers, json=data)
@@ -44,10 +46,29 @@ def run():
             body = {"name": prefix, "admin": admin, "config": {"branding": "Test"}}
             result = call("POST", "tenants", platform, body, 201)
             tenant = result["tenant_id"]
+            tenants[tenant] = prefix
             created.append(result["admin_id"])
             call("POST", "tenants", platform, body, 409)
             manager = login(admin, "tenant_admin")
+            second = account("other")
+            other = call("POST", "tenants", platform, {
+                "name": prefix + "-B", "admin": second, "config": {"branding": "B"}
+            }, 201)
+            forged = other["tenant_id"]
+            tenants[forged] = prefix + "-B"
+            created.append(other["admin_id"])
+            manager_b = login(second, "tenant_admin")
+            before = call("GET", "tenant", manager_b)
+            if before["tenant_id"] != forged:
+                raise RuntimeError("Wrong tenant for B")
+            if call("GET", f"tenant?tenant_id={forged}", manager)["tenant_id"] != tenant:
+                raise RuntimeError("Tenant A read tenant B")
+            call("PUT", "tenant/config", manager,
+                 {"branding": "Denied", "tenant_id": forged}, 422)
             call("PUT", "tenant/config", manager, {"branding": "Updated", "fee_bps": 50})
+            if call("GET", "tenant", manager_b) != before:
+                raise RuntimeError("Tenant A modified tenant B")
+            print("Verified API isolation against forged tenant headers, query and body")
             staff = account("staff")
             created.append(call("POST", "tenant/staff", manager, staff, 201)["subject"])
             worker = login(staff, "organizer_staff")
@@ -66,10 +87,10 @@ def run():
             call("GET", "tenant", expected=401)
             print("Verified all four roles, onboarding, config, and Catalog tenant propagation")
         finally:
-            if tenant:
-                with registry.transaction() as db:
+            for tenant, name in tenants.items():
+                with tenant_scope(UUID(tenant)), registry.transaction() as db:
                     db.execute("DELETE FROM memberships WHERE tenant_id=%s", (tenant,))
-                    db.execute("DELETE FROM tenants WHERE id=%s AND name=%s", (tenant, prefix))
+                    db.execute("DELETE FROM tenants WHERE id=%s AND name=%s", (tenant, name))
             token = jwt.encode({"role": "service_role", "exp": int(time.time()) + 60},
                                provider.secret(), algorithm="HS256")
             for subject in created:

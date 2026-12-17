@@ -22,18 +22,30 @@ services:
       AUTH_ISSUER: http://auth:9999
       AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:?Run python scripts/local.py up}
       PGHOST: registry-db
-      PGUSER: postgres
+      PGUSER: eventhub_registry
       PGDATABASE: registry
-      PGPASSWORD: ${REGISTRY_DB_PASSWORD:?Missing registry password}
+      PGPASSWORD: ${REGISTRY_APP_PASSWORD:?Run python scripts/local.py up}
     command: ["gateway.main:app"]
     ports: ["127.0.0.1:${GATEWAY_PORT:-8000}:8000"]
     depends_on:
-      registry-db:
-        condition: service_healthy
+      registry-migrate:
+        condition: service_completed_successfully
       auth:
         condition: service_healthy
       catalog:
         condition: service_healthy
+  registry-migrate:
+    build: .
+    entrypoint: ["python", "-m", "gateway.migrate"]
+    depends_on:
+      registry-db:
+        condition: service_healthy
+    environment:
+      PGHOST: registry-db
+      PGDATABASE: registry
+      PGUSER: postgres
+      PGPASSWORD: ${REGISTRY_DB_PASSWORD:?Missing registry password}
+      REGISTRY_APP_PASSWORD: ${REGISTRY_APP_PASSWORD}
   registry-db:
     <<: *db
     environment:

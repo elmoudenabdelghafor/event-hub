@@ -15,7 +15,8 @@ def configure():
     path = ROOT / ".env"
     if path.exists():
         keys = {line.partition("=")[0].strip() for line in path.read_text().splitlines()}
-        missing = [k for k in ("AUTH_JWT_SECRET", "AUTH_DB_PASSWORD", "REGISTRY_DB_PASSWORD")
+        missing = [k for k in ("AUTH_JWT_SECRET", "AUTH_DB_PASSWORD", "REGISTRY_DB_PASSWORD",
+                               "REGISTRY_APP_PASSWORD", "DEMO_ADMIN_PASSWORD")
                    if k not in keys]
         if missing:
             with path.open("a", encoding="utf-8") as stream:
@@ -62,7 +63,7 @@ def smoke():
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=["up", "down", "smoke", "config", "identity"])
+    parser.add_argument("action", choices=["up", "down", "smoke", "config", "identity", "seed"])
     action = parser.parse_args().action
     if action in ("up", "config"):
         configure()
@@ -78,3 +79,10 @@ if __name__ == "__main__":
         subprocess.run(["docker", "compose", "exec", "-T", "gateway", "python", "-"],
                        input=(ROOT / "scripts/identity_smoke.py").read_bytes(),
                        cwd=ROOT, check=True)
+    if action == "seed":
+        configure()
+        password = next(line.partition("=")[2] for line in (ROOT / ".env").read_text().splitlines()
+                        if line.startswith("DEMO_ADMIN_PASSWORD="))
+        subprocess.run(["docker", "compose", "exec", "-T", "gateway", "python", "-c",
+                        (ROOT / "scripts/seed.py").read_text()],
+                       input=password.encode(), cwd=ROOT, check=True)

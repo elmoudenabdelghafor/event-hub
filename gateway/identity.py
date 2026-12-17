@@ -90,7 +90,7 @@ def me(user: Principal = Depends(current)):
 def onboard(data: Onboarding, user: Principal = Depends(require("platform_admin"))):
     tenant = uuid4()
     try:
-        with registry.transaction() as db:
+        with tenant_scope(tenant), registry.transaction() as db:
             registry.register(db, tenant, data.name, data.config)
             admin = provider.provision(data.admin, "tenant_admin", tenant)
             registry.bind(db, admin, tenant, "tenant_admin")

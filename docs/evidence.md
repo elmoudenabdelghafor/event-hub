@@ -3,7 +3,7 @@
 | Requirement | Decision | Implementation | Evidence |
 |---|---|---|---|
 | Service decomposition | ADR-04 | services/* | tests/test_architecture.py checks package layout and direct imports |
-| Tenant isolation | ADR-01, ADR-02 | Planned Steps 4–5 | Pending API and database tests |
+| Tenant isolation | ADR-01, ADR-02 | gateway/registry.py, gateway/migrations/001_registry.sql | scripts/identity_smoke.py and tests/integration/test_isolation.py passed for the registry |
 | Local runtime and tracing | ADR-03 | docker-compose.yml, gateway/main.py, services/catalog/bootstrap/main.py, libs/platform_common/telemetry.py | 16 Dec 2026 · Six unittest checks passed. 17 Dec · python scripts/local.py up started all 13 services. Jaeger and both API logs shared trace 0684a03b0955deab8131531e3a1ef05c. Grafana reported database ok on port 13000. Fresh-clone verification remains pending. |
 
 ## Step 03 · 17 December 2026
@@ -22,6 +22,10 @@ The integration test checked transaction rollback, tenant mismatch rejection and
 ## Step 04 · 17 December 2026
 
 See [ADR-09](adr/09-managed-services.md), gateway/identity.py, gateway/provider.py and gateway/registry.py. Ruff passed, four import contracts held and all 17 tests passed, including four identity tests. The local Supabase smoke test (`python scripts/local.py identity`) verified login for all roles, onboarding, duplicate rejection, settings persistence, access denials, forged body rejection and tenant forwarding despite a forged header. The public trace smoke test also passed. Hosted auth and Step 5 database isolation remain unverified.
+
+## Step 05 · Registry isolation
+
+The existing local registry migrated successfully and a clean disposable database accepted the migration twice. All 21 tests passed, including four database isolation tests. The restricted login could not read, update, delete or insert across tenants. Missing context and connection reuse after commit and rollback were tested. The live identity smoke test confirmed that forged headers, query parameters and body fields could not redirect tenant A to tenant B. Repeated seeding skipped both previously created demo organizers. Ruff and all four import contracts passed.
 
 ## Requirements mapping
 

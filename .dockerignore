@@ -2,6 +2,7 @@
 !requirements.txt
 !gateway/
 !gateway/**/*.py
+!gateway/migrations/*.sql
 !libs/
 !libs/**/*.py
 !services/

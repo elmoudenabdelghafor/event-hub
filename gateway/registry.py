@@ -6,6 +6,7 @@ from uuid import UUID
 import psycopg
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field
+from libs.platform_common.tenant import tenant_id
 
 
 class Settings(BaseModel):
@@ -17,22 +18,30 @@ class Settings(BaseModel):
 
 
 @contextmanager
+def scoped_transaction(db):
+    """Set tenant only within a top-level transaction, including on reused connections."""
+    if db.info.transaction_status != psycopg.pq.TransactionStatus.IDLE:
+        raise RuntimeError("Expected an idle registry connection")
+    with db.transaction():
+        db.execute("SELECT set_config('app.tenant_id', %s, true)", (str(tenant_id()),))
+        yield db
+
+
+@contextmanager
 def transaction():
-    with psycopg.connect(connect_timeout=4) as db:
+    with psycopg.connect(connect_timeout=4) as db, scoped_transaction(db):
         yield db
 
 
 def initialize():
-    with transaction() as db:
-        db.execute("""
-            CREATE TABLE IF NOT EXISTS tenants (
-                id uuid PRIMARY KEY, name text NOT NULL UNIQUE, config jsonb NOT NULL
-            );
-            CREATE TABLE IF NOT EXISTS memberships (
-                subject uuid PRIMARY KEY, tenant_id uuid NOT NULL REFERENCES tenants(id),
-                role text NOT NULL CHECK (role IN ('tenant_admin', 'organizer_staff'))
-            )
-        """)
+    with psycopg.connect(connect_timeout=4) as db:
+        safe = db.execute("""
+            SELECT current_user = 'eventhub_registry' AND NOT rolsuper AND NOT rolbypassrls
+                AND row_security_active('tenants') AND row_security_active('memberships')
+            FROM pg_roles WHERE rolname = current_user
+        """).fetchone()
+        if safe != (True,):
+            raise RuntimeError("Registry requires an RLS-restricted application role")
 
 
 def register(db, tenant: UUID, name: str, config: Settings):
