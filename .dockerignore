@@ -1,0 +1,10 @@
+**
+!requirements.txt
+!gateway/
+!gateway/**/*.py
+!libs/
+!libs/**/*.py
+!services/
+!services/catalog/
+!services/catalog/**/*.py
+**/__pycache__

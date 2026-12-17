@@ -1,0 +1,48 @@
+[importlinter]
+root_packages =
+    services
+    libs
+    gateway
+
+[importlinter:contract:independence]
+name = Services and gateway communicate through public interfaces
+type = independence
+modules =
+    services.catalog
+    services.booking
+    services.payment
+    services.notification
+    services.reporting
+    gateway
+
+[importlinter:contract:layers]
+name = Dependencies point inward
+type = layers
+containers =
+    services.catalog
+    services.booking
+    services.payment
+    services.notification
+    services.reporting
+layers =
+    bootstrap
+    adapters
+    application
+    domain
+
+[importlinter:contract:platform]
+name = Shared code is independent of applications
+type = forbidden
+source_modules =
+    libs
+forbidden_modules =
+    services
+    gateway
+
+[importlinter:contract:domain]
+name = Domain code does not depend on infrastructure
+type = forbidden
+source_modules =
+    services.*.domain
+forbidden_modules =
+    libs

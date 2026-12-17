@@ -1,0 +1,233 @@
+EventHub — Implementation Checklist
+Cloud Application Development final project · Hexagonal architecture + multi-tenant SaaS · Prepared 15 Dec 2026 for Abdelghafor
+How to use this doc: tick a box when the item is done and its evidence exists (test output, screenshot, ADR, diagram). Do not move to the next week until the gate items are ticked. The plan assumes 6 weeks; if you have fewer, merge weeks and apply the cut list in section 9.
+1. Progress tracker
+Week
+Focus
+Gate passed?
+1
+Foundations, identity, tenancy
+☐
+2
+Catalog + Booking core
+☐
+3
+Saga, Payment, FaaS
+☐
+4
+Notification, Reporting, refunds, resilience
+☐
+5
+Observability, SLOs, hardening, feature freeze
+☐
+6
+Report, docs, rehearsals, submission
+☐
+2. Key decisions (write each as an ADR the day you decide)
+[ ] ADR-01 Tenant definition: tenants are organizer companies; attendees are platform-wide users
+[ ] ADR-02 Tenancy isolation: pool model + tenant_id + PostgreSQL Row-Level Security (compare schema-per-tenant and DB-per-tenant)
+[ ] ADR-03 Technology stack (Python/FastAPI, PostgreSQL, RabbitMQ, Redis, OTel, Jaeger, Prometheus/Grafana), each justified by a requirement
+[ ] ADR-04 Service decomposition and data ownership (DB per service)
+[ ] ADR-05 Event store design, optimistic concurrency, event versioning with upcasters
+[ ] ADR-06 Saga style: orchestration in Booking
+[ ] ADR-07 Inventory consistency approach (atomic conditional update or Redis Lua) and why inventory is state-based
+[ ] ADR-08 Search approach (Postgres full-text search, why not Elasticsearch)
+[ ] ADR-09 BaaS choices (auth, storage, email) and FaaS runtime
+[ ] ADR-10 Resilience policy (timeouts, retries, breaker thresholds)
+[ ] ADR-11 Observability and SLO definitions
+[ ] ADR-12 Migration plan (Strangler Fig, extraction order)
+3. Repository and tooling setup (week 1)
+[ ] Git repo created with the layout: gateway/, services/{catalog,booking,payment,notification,reporting}/, functions/ticket_generator/, libs/platform_common/, contracts/, deploy/local/, scripts/, tests/, docs/
+[ ] docker-compose.yml with one Postgres database per service, RabbitMQ, Redis, OTel collector, Jaeger, Prometheus, Grafana
+[ ] Makefile targets: up, down, test, seed, demo, replay, lint, test-report
+[ ] .env.example committed; no secret anywhere in the repo
+[ ] CI pipeline: lint, import-linter, unit tests, integration tests (green from week 1)
+[ ] platform_common v0: OTel setup, tenant context, event envelope, outbox helper, resilience decorators (no domain code)
+[ ] README stub with the one-command start
+4. Work packages
+WP0 Foundations (week 1)
+[ ] Stub service behind the gateway returns a response
+[ ] A request through the gateway shows a trace in Jaeger
+[ ] Structured JSON logs to stdout with trace ID
+[ ] Gate: make up works from a clean clone
+WP1 Identity and tenancy (week 1)
+[ ] Auth BaaS configured; JWT carries tenant_id and role
+[ ] Gateway validates the JWT and resolves the tenant (never from a client-supplied body field)
+[ ] Gateway propagates X-Tenant-Id and trace context
+[ ] Roles in place: platform admin, tenant admin, organizer staff, attendee
+[ ] Tenant registry and per-tenant config (refund policy, fees, channels, branding)
+[ ] Tenant onboarding endpoint (tenant, config, admin user)
+[ ] RLS policies and migrations; SET LOCAL app.tenant_id only in the Postgres adapter
+[ ] Tenant-leak test v1: tenant A cannot read or modify tenant B's data via API or DB
+[ ] Gate: leak test passes; tenant context flows end to end
+WP2 Catalog (week 2)
+[ ] Hexagonal structure created: domain, application (use cases and ports), adapters, bootstrap
+[ ] Event CRUD and ticket types (price, capacity)
+[ ] Event lifecycle state machine: draft, published, suspended, cancelled
+[ ] Search by keyword, date, category and city
+[ ] Moderation: approve, suspend, remove event, block user
+[ ] Outbox publishing EventPublished, TicketTypeDefined, EventCancelled
+[ ] OpenAPI generated and checked in
+[ ] Domain unit tests run with no DB or network
+WP3 Booking core (week 2)
+[ ] Event store library: append with expected version, load, snapshot-free replay
+[ ] Order and Ticket aggregates with events
+[ ] Event schema versioning with at least one real v1 to v2 upcaster
+[ ] Inventory table with atomic conditional update (or Redis Lua)
+[ ] Hold expiry (10 minutes) as a scheduled timeout
+[ ] Transactional outbox in the same transaction as event append
+[ ] Aggregate replay test
+[ ] Concurrency test: 100 parallel requests for 10 seats gives exactly 10 successes
+[ ] Gate: concurrency and replay tests pass
+WP4 Saga and Payment (week 3)
+[ ] Order lifecycle as State pattern: Created, SeatsHeld, PaymentPending, Paid, TicketsIssued
+[ ] Compensations: Expired, Failed, SeatsReleased, Refunded
+[ ] Payment port plus simulated provider with modes: success, decline, timeout, 5xx
+[ ] Idempotency keys on payment requests
+[ ] Idempotent consumers where events are consumed
+[ ] Happy path end to end
+[ ] Failure paths: decline, timeout, expiry
+[ ] Invariant test: no payment without ticket, no ticket without payment
+WP5 FaaS ticket generator (week 3)
+[ ] Stateless handler triggered by payment-success event
+[ ] Signed QR payload (tenant, ticket ID, HMAC)
+[ ] QR/PDF written to storage BaaS
+[ ] Emits TicketsGenerated
+[ ] Local runner consuming from the broker
+[ ] Check-in endpoint validates signature; one-use enforced by optimistic concurrency
+[ ] Concurrent double check-in test (one succeeds, one rejected)
+[ ] Written justification: why a function and not a service
+[ ] Gate (week 3): full flow from search to QR ticket, with a single trace
+WP6 Notification and Reporting (week 4)
+[ ] Notification service: idempotent consumer, email BaaS adapter, SMS simulator
+[ ] Retry plus dead-letter queue
+[ ] Messages: confirmation, reminder, cancellation
+[ ] Reporting projections: sales, remaining capacity, revenue per event and per tenant
+[ ] Checkpoint table and rebuild command
+[ ] make replay drops the read model and rebuilds it identically (hash comparison)
+[ ] Organizer dashboard endpoint served from the read model
+WP7 Cancellation and refunds (week 4)
+[ ] Attendee cancellation with refund policy as a Strategy loaded from tenant config
+[ ] Organizer cancels event: process manager refunds all orders
+[ ] Test: changing a tenant's refund policy needs no domain change
+[ ] Bulk refund test
+WP8 Resilience (week 4)
+[ ] Timeout, retry with backoff and jitter on outbound ports
+[ ] Circuit breaker and fallback implemented as Decorators on PaymentPort
+[ ] Order stays PaymentPending with a retry job when the circuit is open
+[ ] Scripted failure demo: stop payment mock, breaker opens, degradation visible in metrics, automatic recovery
+[ ] Gate (week 4): replay demo works and one failure scenario is demonstrable
+WP9 Observability and SLOs (week 5)
+[ ] Trace context propagated through HTTP and AMQP headers into the function
+[ ] Health and readiness endpoints on every service
+[ ] RED metrics exposed; tenant label (mind cardinality)
+[ ] SLI/SLO 1: booking success rate
+[ ] SLI/SLO 2: booking p95 latency
+[ ] SLI/SLO 3: payment success rate (excluding user declines)
+[ ] SLI/SLO 4: payment p95 latency
+[ ] Prometheus recording rules and Grafana dashboard
+[ ] Load test (k6 or Locust), including a flash sale on one tenant while watching another
+[ ] SLO table filled with measured values
+[ ] Trace screenshots captured
+WP10 Hardening and fitness (week 5)
+[ ] Input validation on all endpoints
+[ ] Secrets only through environment; PII minimized
+[ ] Per-tenant rate limits and quotas at the gateway
+[ ] import-linter contracts enforcing the dependency rule in every service
+[ ] Test that fails when a service imports another service's internals
+[ ] Security checklist reviewed
+[ ] FEATURE FREEZE — no new features after this point
+5. Test suite checklist
+[ ] Unit tests: domain logic in each service with fake adapters
+[ ] Integration tests with real Postgres and RabbitMQ (testcontainers)
+[ ] Contract tests for each service-to-service integration
+[ ] End-to-end test of the main booking flow
+[ ] Concurrency test (inventory)
+[ ] Event replay test (aggregate and read model)
+[ ] Tenant isolation tests
+[ ] Resilience test (breaker opens and recovers)
+[ ] Architecture fitness test
+[ ] make test-report produces a table of levels, counts and results
+6. Deliverables track
+Repository
+[ ] All services, function and shared library committed
+[ ] README: overview, prerequisites, install, configure, run, test, demo scenario, troubleshooting
+[ ] .env.example complete
+[ ] OpenAPI per service
+[ ] Event and message catalog: name, version, producer, consumers, schema, example
+[ ] Seed data with 2 to 3 tenants with different configs
+[ ] Scenario script for the main flows
+[ ] docs/ folder: diagrams, ADRs, tracing and metrics setup, SLO definitions
+Diagrams
+[ ] Context and container diagram
+[ ] Hexagonal diagram of one service
+[ ] Tenancy and tenant-context flow
+[ ] Booking and payment saga sequence (happy path)
+[ ] Saga compensation sequence
+[ ] Cancellation and refund sequence
+[ ] Event catalog map and event flow
+[ ] Data model per service
+[ ] Trace screenshot of one booking
+Traceability matrix
+[ ] FR1–FR11 mapped to ADR, code path and test
+[ ] Non-functional requirements made measurable and mapped to decisions and evidence
+[ ] Updated at the end of each WP
+7. Mandatory elements evidence checklist
+[ ] Cloud models and characteristics explained (BaaS/FaaS fit)
+[ ] Microservices decomposition justified, architecture diagram done
+[ ] Sync and async communication, API gateway, each choice justified
+[ ] Database per service
+[ ] Event sourcing for orders and tickets, with versioning
+[ ] CQRS read model rebuildable by replay
+[ ] Saga for booking and payment
+[ ] Outbox and idempotent consumers (used or justified absent)
+[ ] Resilience: timeout, retry with backoff, circuit breaker or fallback, demonstrated
+[ ] Distributed tracing across services, broker and function
+[ ] At least two SLIs and SLOs with measurement method
+[ ] Migration plan with extraction order and reasons
+[ ] At least three BaaS
+[ ] At least one FaaS function, justified
+[ ] Hexagonal architecture in every service, domain testable alone
+[ ] Twelve-factor table (all 12 factors or why not applicable)
+[ ] At least four design patterns used for real problems (State, Strategy, Adapter, Repository, Decorator, Factory)
+[ ] Multi-tenancy section (extension) and architecture fitness section (extension)
+8. Report (PDF) checklist
+[ ] 1 Context and problem statement (week 1)
+[ ] 2 Requirements: FR, measurable NFR, constraints, assumptions, priorities (week 1)
+[ ] 3 Solution design: architecture, decomposition, communication and API, data and consistency, hexagonal structure, patterns, twelve-factor, BaaS and FaaS, security, resilience, observability and SLOs, migration plan (weeks 1–5, each part when its WP closes)
+[ ] 4 Implementation: stack justification, code organization, hardest parts, traceability matrix (weeks 3–5)
+[ ] 5 Validation: test strategy and results, consistency and failure demos, replay results, SLIs vs SLOs, tenant isolation (week 5)
+[ ] 6 Critical discussion: trade-offs, rejected alternatives, limitations, weaknesses, what I would do differently (weeks 5–6)
+[ ] 7 Conclusion (week 6)
+[ ] Appendices: install guide, API reference, full diagrams, ADRs (week 6)
+[ ] Extension sections: multi-tenancy, architecture fitness functions
+[ ] Every important decision has a justification; weaknesses stated honestly
+[ ] Exported to PDF and proofread
+9. Cut list (apply in this order if a gate fails)
+1.  Drop SMS; keep email only
+2.  Merge Reporting into Booking as a module with its own read-model schema
+3.  Run the FaaS as a local container only, with no real cloud deploy
+4.  Simplify moderation to suspend/approve
+5.  Reduce search to keyword plus category
+6.  Cover schema-per-tenant comparison in the report only, with no code
+Never cut: concurrency test, replay test, saga compensations, tracing across the broker, SLO measurements, RLS leak tests, justification of decisions.
+10. Week 6: demo and submission
+Demo script (rehearse at least 3 full run-throughs)
+[ ] Create a tenant and show its branding and config
+[ ] Book tickets as an attendee, pay, receive the QR ticket
+[ ] Show the Jaeger trace of that booking: gateway, Booking, broker, function
+[ ] Failure scenario: kill the payment provider, show degraded behavior and recovery
+[ ] Drop the dashboard read model, replay events, show it rebuilt identically
+[ ] Run the concurrency test and the tenant-leak test live
+[ ] Show import-linter failing on a forbidden import
+[ ] Be ready to explain any part of the design
+Safety net
+[ ] make demo seeds data and runs the scenario
+[ ] Backup demo video recorded
+[ ] Pre-warmed data and containers before the session
+Submission (before the last session — no exceptions)
+[ ] Fresh clone on a clean machine: make up then make demo works
+[ ] No secret committed; .env.example correct
+[ ] Repo contains code, README, OpenAPI, event catalog, tests, seed and scenario scripts, docs folder
+[ ] Report PDF includes all seven required elements plus appendices
+[ ] Repository link and report submitted before the deadline

@@ -1,0 +1,68 @@
+"""Local Compose lifecycle and Jaeger smoke test."""
+import argparse
+import json
+from pathlib import Path
+import secrets
+import subprocess
+import time
+from urllib.error import URLError
+from urllib.request import urlopen
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def configure():
+    path = ROOT / ".env"
+    if not path.exists():
+        template = (ROOT / ".env.example").read_text(encoding="utf-8")
+        with path.open("x", encoding="utf-8") as stream:
+            for line in template.splitlines():
+                if line.endswith("=") and not line.startswith("#"):
+                    line += secrets.token_urlsafe(24)
+                print(line, file=stream)
+
+
+def compose(*args):
+    return subprocess.check_output(
+        ["docker", "compose", *args], cwd=ROOT, text=True
+    ).strip()
+
+
+def smoke():
+    address = compose("port", "gateway", "8000")
+    with urlopen(f"http://{address}/api/events", timeout=6) as response:
+        trace_id = response.headers["X-Trace-Id"]
+        if not trace_id or json.load(response) != {"service": "catalog", "events": []}:
+            raise RuntimeError("Unexpected gateway response")
+    deadline = time.monotonic() + 60
+    while time.monotonic() < deadline:
+        try:
+            with urlopen(f"http://127.0.0.1:16686/api/traces/{trace_id}", timeout=3) as r:
+                for trace in json.load(r)["data"] or []:
+                    names = {p["serviceName"] for p in trace["processes"].values()}
+                    if {"gateway", "catalog"} <= names:
+                        for service in ("gateway", "catalog"):
+                            if trace_id not in compose("logs", "--tail", "100", service):
+                                raise RuntimeError(f"Missing trace in {service} logs")
+                        print(f"Verified http://127.0.0.1:16686/trace/{trace_id}")
+                        return
+        except URLError:
+            pass
+        time.sleep(2)
+    raise RuntimeError(f"Missing gateway and Catalog spans in Jaeger for {trace_id}")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("action", choices=["up", "down", "smoke", "config"])
+    action = parser.parse_args().action
+    if action in ("up", "config"):
+        configure()
+        compose("config", "--quiet")
+    if action == "up":
+        subprocess.run(["docker", "compose", "up", "--build", "-d", "--wait",
+                        "--wait-timeout", "180"], cwd=ROOT, check=True)
+    if action == "down":
+        compose("down")
+    if action in ("smoke", "up"):
+        smoke()
