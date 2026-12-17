@@ -19,6 +19,10 @@ Ruff passed and import-linter kept all four contracts. A temporary Booking domai
 
 The integration test checked transaction rollback, tenant mismatch rejection and delivery of an event with trace headers through disposable PostgreSQL and RabbitMQ containers. The test acts as the publisher. Hosted CI is pending because no Git remote is configured.
 
+## Step 04 · 17 December 2026
+
+See [ADR-09](adr/09-managed-services.md), gateway/identity.py, gateway/provider.py and gateway/registry.py. Ruff passed, four import contracts held and all 17 tests passed, including four identity tests. The local Supabase smoke test (`python scripts/local.py identity`) verified login for all roles, onboarding, duplicate rejection, settings persistence, access denials, forged body rejection and tenant forwarding despite a forged header. The public trace smoke test also passed. Hosted auth and Step 5 database isolation remain unverified.
+
 ## Requirements mapping
 
 The supplied checklist references FR1–FR11 without their definitions. Add one row per official requirement when the wording is available. Record its ADR, code path, test and result. For each measurable quality requirement include the target, workload, observed value and evidence location.

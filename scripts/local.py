@@ -13,12 +13,20 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def configure():
     path = ROOT / ".env"
+    if path.exists():
+        keys = {line.partition("=")[0].strip() for line in path.read_text().splitlines()}
+        missing = [k for k in ("AUTH_JWT_SECRET", "AUTH_DB_PASSWORD", "REGISTRY_DB_PASSWORD")
+                   if k not in keys]
+        if missing:
+            with path.open("a", encoding="utf-8") as stream:
+                for key in missing:
+                    print(f"\n{key}={secrets.token_hex(32)}", file=stream)
     if not path.exists():
         template = (ROOT / ".env.example").read_text(encoding="utf-8")
         with path.open("x", encoding="utf-8") as stream:
             for line in template.splitlines():
                 if line.endswith("=") and not line.startswith("#"):
-                    line += secrets.token_urlsafe(24)
+                    line += secrets.token_hex(32)
                 print(line, file=stream)
 
 
@@ -54,7 +62,7 @@ def smoke():
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=["up", "down", "smoke", "config"])
+    parser.add_argument("action", choices=["up", "down", "smoke", "config", "identity"])
     action = parser.parse_args().action
     if action in ("up", "config"):
         configure()
@@ -66,3 +74,7 @@ if __name__ == "__main__":
         compose("down")
     if action in ("smoke", "up"):
         smoke()
+    if action == "identity":
+        subprocess.run(["docker", "compose", "exec", "-T", "gateway", "python", "-"],
+                       input=(ROOT / "scripts/identity_smoke.py").read_bytes(),
+                       cwd=ROOT, check=True)

@@ -9,6 +9,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 GROUPS = {
     "unit": ("tests", "test_common.py"),
+    "identity": ("tests", "test_identity.py"),
     "architecture": ("tests", "test_architecture.py"),
     "http": ("tests", "test_runtime.py"),
     "integration": ("tests/integration", "test*.py"),
@@ -43,7 +44,7 @@ if __name__ == "__main__":
             if status:
                 sys.exit(status)
     elif target == "test":
-        sys.exit(run(["unit", "architecture", "http"]))
+        sys.exit(run([name for name in GROUPS if name != "integration"]))
     elif target == "integration":
         sys.exit(run(["integration"]))
     else:

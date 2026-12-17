@@ -19,6 +19,29 @@ The first run generates an ignored .env with random local passwords. If you alre
 
 Repeat verification with `make smoke` or `python scripts/local.py smoke`. Use `docker compose ps` and `docker compose logs gateway catalog collector jaeger` to diagnose startup or trace failures. If the engine is unavailable, check free disk space and confirm `docker info` returns a server. Stop with `make down` or `python scripts/local.py down`. PostgreSQL volumes persist. Traces and dashboards are ephemeral.
 
+## Identity and tenant onboarding
+
+Run `python scripts/local.py up` after updating. It adds missing local identity secrets to .env and starts Supabase Auth and a separate registry. Keep these credentials with their matching volumes. Run `python scripts/local.py identity` for a self-cleaning four-role smoke test.
+
+For manual use, run `docker compose exec gateway python -m gateway.bootstrap` and enter an unused test email and a password of 10–128 characters. This creates a platform administrator. Local accounts are automatically confirmed for development. Use test addresses only.
+
+1. Open [Swagger UI](http://127.0.0.1:8000/docs). Call `POST /api/auth/login` with email and password. Copy the access_token into **Authorize**.
+2. As platform administrator call `POST /api/tenants` with a unique company name and a new tenant admin email. Replace the password placeholder below.
+
+```json
+{
+  "name": "Rabat Events",
+  "config": {"branding": "Rabat Live", "fee_bps": 250, "refund_policy": "full", "channels": ["email"]},
+  "admin": {"email": "organizer@example.com", "password": "<choose a unique local password>"}
+}
+```
+
+3. Log in as the tenant admin and replace the Swagger authorization token. Check `GET /api/me`, update settings with `PUT /api/tenant/config` or add a staff account with `POST /api/tenant/staff`.
+4. Both organizer roles can read `GET /api/tenant` and `GET /api/tenant/events`. The gateway resolves the tenant from the verified token and membership. Public `GET /api/events` remains unscoped.
+5. Use `POST /api/auth/register` for a separate attendee account. Attendees cannot access organizer operations.
+
+See [ADR-09](docs/adr/09-managed-services.md) for local limitations and deployment decisions.
+
 ## Local tests
 
 Use an activated virtual environment. These tests run without Docker and verify the HTTP call and trace relationships with an in-memory exporter.

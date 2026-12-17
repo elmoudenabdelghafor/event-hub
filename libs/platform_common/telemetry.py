@@ -10,8 +10,8 @@ from opentelemetry.sdk.trace.export import BatchSpanProcessor
 from opentelemetry.trace import SpanKind, StatusCode
 
 
-def create_api(service: str) -> FastAPI:
-    app = FastAPI(title=f"EventHub {service}")
+def create_api(service: str, *, lifespan=None) -> FastAPI:
+    app = FastAPI(title=f"EventHub {service}", lifespan=lifespan)
     provider = TracerProvider(resource=Resource.create({"service.name": service}))
     if os.getenv("OTEL_EXPORTER_OTLP_ENDPOINT"):
         provider.add_span_processor(BatchSpanProcessor(

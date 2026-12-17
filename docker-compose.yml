@@ -16,11 +16,61 @@ x-db: &db
 services:
   gateway:
     <<: *api
+    environment:
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://collector:4318
+      AUTH_URL: http://auth:9999
+      AUTH_ISSUER: http://auth:9999
+      AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:?Run python scripts/local.py up}
+      PGHOST: registry-db
+      PGUSER: postgres
+      PGDATABASE: registry
+      PGPASSWORD: ${REGISTRY_DB_PASSWORD:?Missing registry password}
     command: ["gateway.main:app"]
     ports: ["127.0.0.1:${GATEWAY_PORT:-8000}:8000"]
     depends_on:
+      registry-db:
+        condition: service_healthy
+      auth:
+        condition: service_healthy
       catalog:
         condition: service_healthy
+  registry-db:
+    <<: *db
+    environment:
+      POSTGRES_DB: registry
+      POSTGRES_PASSWORD: ${REGISTRY_DB_PASSWORD}
+    volumes: [registry-data:/var/lib/postgresql/data]
+  auth-db:
+    <<: *db
+    environment:
+      POSTGRES_DB: auth
+      POSTGRES_PASSWORD: ${AUTH_DB_PASSWORD:?Missing auth password}
+    volumes:
+      - auth-data:/var/lib/postgresql/data
+      - ./deploy/local/auth.sql:/docker-entrypoint-initdb.d/auth.sql:ro
+  auth:
+    image: supabase/gotrue:v2.177.0
+    depends_on:
+      auth-db:
+        condition: service_healthy
+    environment:
+      GOTRUE_API_HOST: 0.0.0.0
+      GOTRUE_API_PORT: 9999
+      API_EXTERNAL_URL: http://auth:9999
+      GOTRUE_SITE_URL: http://localhost
+      GOTRUE_DB_DRIVER: postgres
+      GOTRUE_DB_DATABASE_URL: postgres://postgres:${AUTH_DB_PASSWORD}@auth-db:5432/auth?sslmode=disable
+      GOTRUE_JWT_SECRET: ${AUTH_JWT_SECRET}
+      GOTRUE_JWT_ISSUER: http://auth:9999
+      GOTRUE_JWT_AUD: authenticated
+      GOTRUE_JWT_DEFAULT_GROUP_NAME: authenticated
+      GOTRUE_JWT_ADMIN_ROLES: service_role
+      GOTRUE_DISABLE_SIGNUP: "true"
+      GOTRUE_EXTERNAL_EMAIL_ENABLED: "true"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:9999/health"]
+      interval: 5s
+      retries: 15
   catalog:
     <<: *api
     command: ["services.catalog.bootstrap.main:app"]
@@ -89,6 +139,8 @@ services:
     volumes: ["./deploy/local/datasources.yml:/etc/grafana/provisioning/datasources/local.yml:ro"]
     ports: ["127.0.0.1:${GRAFANA_PORT:-13000}:3000"]
 volumes:
+  auth-data:
+  registry-data:
   catalog-data:
   booking-data:
   payment-data:

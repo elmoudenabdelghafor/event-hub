@@ -1,0 +1,81 @@
+"""Run inside the local gateway only. Create and remove unique test accounts."""
+import os
+import secrets
+import time
+from uuid import uuid4
+
+import httpx
+import jwt
+
+from gateway import provider, registry
+
+
+def run():
+    if os.environ["AUTH_URL"] != "http://auth:9999":
+        raise RuntimeError("Requires the local Supabase container")
+    prefix = uuid4().hex
+    created = []
+    tenant = None
+
+    def account(role):
+        return {"email": f"{prefix}-{role}@example.com", "password": secrets.token_hex(20)}
+
+    with httpx.Client(base_url="http://localhost:8000/api/", timeout=10, trust_env=False) as api:
+        def call(method, path, token=None, data=None, expected=200):
+            headers = {"X-Tenant-Id": str(uuid4())}
+            if token:
+                headers["Authorization"] = f"Bearer {token}"
+            response = api.request(method, path, headers=headers, json=data)
+            if response.status_code != expected:
+                raise RuntimeError(f"{method} {path}: expected {expected}, got {response.status_code}")
+            return response.json()
+
+        def login(account, role):
+            token = call("POST", "auth/login", data=account)["access_token"]
+            if call("GET", "me", token)["role"] != role:
+                raise RuntimeError("Unexpected role")
+            return token
+
+        try:
+            root = account("root")
+            created.append(provider.provision(provider.Credentials(**root), "platform_admin"))
+            platform = login(root, "platform_admin")
+            admin = account("admin")
+            body = {"name": prefix, "admin": admin, "config": {"branding": "Test"}}
+            result = call("POST", "tenants", platform, body, 201)
+            tenant = result["tenant_id"]
+            created.append(result["admin_id"])
+            call("POST", "tenants", platform, body, 409)
+            manager = login(admin, "tenant_admin")
+            call("PUT", "tenant/config", manager, {"branding": "Updated", "fee_bps": 50})
+            staff = account("staff")
+            created.append(call("POST", "tenant/staff", manager, staff, 201)["subject"])
+            worker = login(staff, "organizer_staff")
+            if call("GET", "tenant", worker)["config"]["fee_bps"] != 50:
+                raise RuntimeError("Settings were not persisted")
+            call("PUT", "tenant/config", worker, {"branding": "Denied"}, 403)
+            call("PUT", "tenant/config", manager,
+                 {"branding": "Denied", "tenant_id": str(uuid4())}, 422)
+            if call("GET", "tenant/events", worker)["tenant_id"] != tenant:
+                raise RuntimeError("Wrong tenant in Catalog")
+            visitor = account("visitor")
+            created.append(call("POST", "auth/register", data=visitor, expected=201)["subject"])
+            attendee = login(visitor, "attendee")
+            call("POST", "tenants", attendee, body, 403)
+            call("GET", "tenant", attendee, expected=403)
+            call("GET", "tenant", expected=401)
+            print("Verified all four roles, onboarding, config, and Catalog tenant propagation")
+        finally:
+            if tenant:
+                with registry.transaction() as db:
+                    db.execute("DELETE FROM memberships WHERE tenant_id=%s", (tenant,))
+                    db.execute("DELETE FROM tenants WHERE id=%s AND name=%s", (tenant, prefix))
+            token = jwt.encode({"role": "service_role", "exp": int(time.time()) + 60},
+                               provider.secret(), algorithm="HS256")
+            for subject in created:
+                httpx.delete(f"http://auth:9999/admin/users/{subject}",
+                             headers={"Authorization": f"Bearer {token}"}).raise_for_status()
+
+
+if __name__ == "__main__":
+    run()
