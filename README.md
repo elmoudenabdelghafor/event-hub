@@ -75,9 +75,25 @@ See [Catalog architecture and messages](docs/adr/08-search.md), [gateway OpenAPI
 
 ## Booking replay
 
-Run `python scripts/local.py up` to initialize the Booking database, then run `docker compose run --rm --build booking-replay`. The demo compares reconstructed Order and Ticket states and rolls back all sample data. The Booking store is an internal library at this stage. Inventory, public booking routes and outbound message delivery are pending.
+Run `python scripts/local.py up` to initialize the Booking database, then run `docker compose run --rm --build booking-replay`. The demo compares reconstructed Order and Ticket states and rolls back all sample data. Booking outbox delivery is pending.
 
 See [ADR-05](docs/adr/05-event-store.md) for expected versions, event schemas and the historical price upgrade.
+
+## Hold seats
+
+Log in as an attendee, then copy an upcoming event ID and one of its ticket IDs from `GET /api/events`. Use **Authorize** in Swagger and send `POST /api/holds` with those IDs.
+
+```json
+{
+  "event_id": "46a00ec9-847f-4d50-8776-73187ff6f924",
+  "ticket_type_id": "650fc57e-18a8-4d91-9a2e-dbaeb021cc5b",
+  "quantity": 2
+}
+```
+
+HTTP 201 returns an order ID, ten-minute expiry, quantity and price. HTTP 409 indicates unavailable inventory or an event that has started. All holds expire automatically until payment is implemented. Each POST is a separate reservation.
+
+Run `python -m unittest tests.integration.test_booking_store.BookingStoreTests.test_flash_sale_and_scheduled_expiry` with Docker for the 100-request test. Alternatively, with PostgreSQL tools on PATH, `python -m scripts.booking_test` creates and removes an isolated native test cluster. See [ADR-07](docs/adr/07-inventory.md) and the [Booking contract](contracts/booking.openapi.json).
 
 ## Local tests
 

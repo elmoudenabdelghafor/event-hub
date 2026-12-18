@@ -40,7 +40,18 @@ class TicketCheckedIn:
     check_in_id: UUID
 
 
-Event = OrderCreated | OrderCancelled | TicketIssued | TicketCheckedIn
+@dataclass(frozen=True)
+class SeatsHeld:
+    event_id: UUID
+    expires_at: str
+
+
+@dataclass(frozen=True)
+class HoldExpired:
+    pass
+
+
+Event = OrderCreated | OrderCancelled | TicketIssued | TicketCheckedIn | SeatsHeld | HoldExpired
 
 
 @dataclass(frozen=True)
@@ -48,6 +59,8 @@ class Order:
     id: UUID
     details: OrderCreated
     cancellation: OrderCancelled | None = None
+    hold: SeatsHeld | None = None
+    expired: bool = False
 
     @property
     def total_minor(self):
@@ -67,8 +80,13 @@ def evolve(key: UUID, state: Order | Ticket | None, event: Event) -> Order | Tic
             return Order(key, event)
         if isinstance(event, TicketIssued):
             return Ticket(key, event)
-    if isinstance(state, Order) and isinstance(event, OrderCancelled) and not state.cancellation:
-        return replace(state, cancellation=event)
+    if isinstance(state, Order) and not state.cancellation and not state.expired:
+        if isinstance(event, SeatsHeld) and state.hold is None:
+            return replace(state, hold=event)
+        if isinstance(event, HoldExpired) and state.hold is not None:
+            return replace(state, expired=True, hold=None)
+        if isinstance(event, OrderCancelled) and state.hold is None:
+            return replace(state, cancellation=event)
     if isinstance(state, Ticket) and isinstance(event, TicketCheckedIn) and not state.check_in:
         return replace(state, check_in=event)
     raise ValueError(f"Invalid transition for {type(event).__name__}")

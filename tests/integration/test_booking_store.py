@@ -1,5 +1,8 @@
 from concurrent.futures import ThreadPoolExecutor
 import secrets
+import asyncio
+import os
+import httpx
 from threading import Barrier
 import time
 import unittest
@@ -16,6 +19,11 @@ from services.booking.adapters.postgres import transaction
 from services.booking.application.streams import VersionConflict, commit, replay
 from services.booking.bootstrap.migrate import migrate
 from services.booking.domain.aggregates import OrderCancelled, OrderCreated, TicketIssued
+from contracts.catalog import Event
+from services.booking.bootstrap.main import app as booking
+from services.booking.bootstrap.expiry import sweep
+from services.booking.application.holds import Offer, reserve
+from services.booking.adapters.inventory import PostgresInventory
 
 
 class BookingStoreTests(unittest.TestCase):
@@ -121,3 +129,61 @@ class BookingStoreTests(unittest.TestCase):
         row = self.owner.execute("SELECT schema_version,payload FROM booking_events "
                                  "WHERE stream_id=%s AND position=1", (self.key,)).fetchone()
         self.assertEqual(row, (1, data))
+
+    def test_flash_sale_and_scheduled_expiry(self):
+        event_id, kind = uuid4(), uuid4()
+        event = Event(id=event_id, tenant_id=self.tenant, title="Concert", city="Rabat",
+                      category="Music", state="published", starts_at="2099-01-01T20:00:00Z",
+                      tickets=[dict(id=kind, name="General", price_minor=1500, capacity=10)])
+        secret = secrets.token_hex(32)
+        env = {"PGHOST": self.app["host"], "PGPORT": str(self.app["port"]),
+               "PGDATABASE": self.app["dbname"], "PGUSER": self.app["user"],
+               "PGPASSWORD": self.app["password"], "BOOKING_INTERNAL_KEY": secret}
+
+        async def race():
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=booking),
+                                         base_url="http://booking") as api:
+                return await asyncio.gather(*(api.post("/holds", json={
+                    "event_id": str(event_id), "ticket_type_id": str(kind), "quantity": 1},
+                    headers={"X-Attendee-Id": str(uuid4()), "X-Booking-Key": secret})
+                    for _ in range(100)))
+
+        with patch.dict(os.environ, env), patch("services.booking.bootstrap.main.published",
+                                               return_value=event):
+            responses = asyncio.run(race())
+        statuses = [r.status_code for r in responses]
+        self.assertEqual(statuses.count(201), 10)
+        self.assertEqual(statuses.count(409), 90)
+        self.assertEqual(self.counts(), (20, 20))
+        self.assertEqual(self.owner.execute(
+            "SELECT available FROM inventory WHERE tenant_id=%s", (self.tenant,)).fetchone(), (0,))
+        self.assertEqual(self.owner.execute("""
+            SELECT count(*) FROM seat_holds WHERE tenant_id=%s
+            AND expires_at BETWEEN now()+interval '9 minutes' AND now()+interval '10 minutes'
+        """, (self.tenant,)).fetchone(), (10,))
+        self.assertEqual(sweep(self.db), 0)
+        self.owner.execute("UPDATE seat_holds SET expires_at=now()-interval '1 second' "
+                           "WHERE tenant_id=%s", (self.tenant,))
+
+        def worker(_):
+            with psycopg.connect(**self.app) as db:
+                return sweep(db)
+
+        with ThreadPoolExecutor(2) as pool:
+            self.assertEqual(sum(pool.map(worker, range(2))), 10)
+        self.assertEqual(sweep(self.db), 0)
+        self.assertEqual(self.counts(), (30, 30))
+        with transaction(self.db) as store:
+            self.assertEqual(self.db.execute("SELECT available FROM inventory").fetchone(), (10,))
+            for (key,) in self.db.execute("SELECT order_id FROM seat_holds").fetchall():
+                self.assertTrue(replay(key, store.load(key)).state.expired)
+        print("Flash sale: 100 requests, 10 held, 90 rejected, 10 released once")
+
+    def test_hold_rollback(self):
+        offer = Offer(uuid4(), uuid4(), 10, 200)
+        with self.assertRaises(RuntimeError), transaction(self.db) as store:
+            reserve(store, PostgresInventory(self.db), uuid4(), offer, 3)
+            raise RuntimeError("simulated failure")
+        self.assertEqual(self.counts(), (0, 0))
+        with transaction(self.db):
+            self.assertEqual(self.db.execute("SELECT count(*) FROM inventory").fetchone(), (0,))

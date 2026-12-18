@@ -57,3 +57,24 @@ class IdentityTests(unittest.TestCase):
             "email": "test@example.com", "password": password, "role": "platform_admin"})
         self.assertEqual(response.status_code, 422)
         self.assertNotIn(password, response.text)
+
+    @patch.dict(os.environ, BOOKING_INTERNAL_KEY="test-only")
+    @patch("gateway.main.httpx.AsyncClient.post")
+    def test_hold_uses_authenticated_attendee(self, send):
+        import httpx
+        body = {"event_id": str(uuid4()), "ticket_type_id": str(uuid4()), "quantity": 2}
+        self.assertEqual(self.client.post("/api/holds", json=body).status_code, 401)
+        admin = self.headers(app_metadata={"role": "platform_admin"})
+        self.assertEqual(self.client.post("/api/holds", headers=admin, json=body).status_code, 403)
+        headers = self.headers(app_metadata={"role": "attendee"})
+        headers["X-Attendee-Id"] = str(uuid4())
+        bad = body | {"price_minor": 0}
+        self.assertEqual(self.client.post("/api/holds", headers=headers, json=bad).status_code, 422)
+        send.assert_not_awaited()
+        send.return_value = httpx.Response(409, json={"detail": "Insufficient seats"})
+        result = self.client.post("/api/holds", headers=headers, json=body)
+        self.assertEqual(result.status_code, 409)
+        forwarded = send.await_args.kwargs["headers"]
+        self.assertEqual(forwarded["X-Attendee-Id"], self.claims["sub"])
+        self.assertNotIn("X-Tenant-Id", forwarded)
+        self.assertIn("traceparent", forwarded)

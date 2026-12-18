@@ -37,6 +37,14 @@ All 27 tests passed including six integration tests. tests/test_catalog.py cover
 
 [ADR-05](adr/05-event-store.md) documents the Booking domain, application port and PostgreSQL adapter under services/booking. All 36 tests passed, including five Booking unit tests and four new PostgreSQL integration tests. Two concurrent writers produced one success and one version conflict. A simulated second outbox failure left zero rows in both tables. Replay preserved the original v1 record and reconstructed a two-seat total of 17000 centimes. The Compose demonstration replayed Order version 1 and Ticket version 2 and rolled back. Startup, tracing, lint and four import contracts passed. Inventory contention is a separate Step 08 test.
 
+## Step 08 · Seat holds and expiry · 18 December 2026
+
+[ADR-07](adr/07-inventory.md) describes the inventory adapter, Booking API and expiry job. All 39 tests passed including 12 integration tests on the Docker test stack. The Booking store suite also passed on isolated PostgreSQL 18. Ruff and four import contracts passed.
+
+In tests/integration/test_booking_store.py the Booking HTTP test used a fixed Catalog response and real PostgreSQL. Of 100 simultaneous requests, 10 returned 201 and 90 returned 409. Inventory reached zero. After advancing test deadlines, two competing expiry workers released ten seats in total. The next sweep released zero. Replay showed ten expired orders and the database had 30 events and 30 outbox entries. Rollback also removed an uncommitted hold and its inventory change.
+
+The live Compose stack started successfully. The gateway smoke test verified organizer denial and a missing-event response through Booking and Catalog. The live test did not reserve seats on a published production event.
+
 ## Requirements mapping
 
 The supplied checklist references FR1–FR11 without their definitions. Add one row per official requirement when the wording is available. Record its ADR, code path, test and result. For each measurable quality requirement include the target, workload, observed value and evidence location.

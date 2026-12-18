@@ -19,7 +19,7 @@ flowchart LR
     Hub -.-> Storage[Ticket storage]
 ```
 
-### Local deployment through Step 7
+### Local deployment through Step 8
 
 ```mermaid
 flowchart LR
@@ -32,7 +32,11 @@ flowchart LR
     Catalog --> Events[(Catalog and outbox)]
     Relay --> Events
     Relay --> Broker[RabbitMQ]
-    Replay[Booking replay job] --> Booking[(Booking event store and outbox)]
+    Gateway --> Holds[Booking API]
+    Holds --> Catalog
+    Holds --> Booking[(Booking inventory, holds, event store and outbox)]
+    Expiry[Expiry worker] --> Booking
+    Replay[Booking replay job] --> Booking
     Gateway --> Collector
     Catalog --> Collector
     Collector --> Jaeger

@@ -22,6 +22,7 @@ services:
       AUTH_ISSUER: http://auth:9999
       AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:?Run python scripts/local.py up}
       PGHOST: registry-db
+      BOOKING_INTERNAL_KEY: ${BOOKING_INTERNAL_KEY:?Run python scripts/local.py config}
       CATALOG_INTERNAL_KEY: ${CATALOG_INTERNAL_KEY:?Run python scripts/local.py up}
       PGUSER: eventhub_registry
       PGDATABASE: registry
@@ -31,8 +32,8 @@ services:
     depends_on:
       registry-migrate:
         condition: service_completed_successfully
-      booking-migrate:
-        condition: service_completed_successfully
+      booking:
+        condition: service_healthy
       auth:
         condition: service_healthy
       catalog:
@@ -146,6 +147,33 @@ services:
     depends_on:
       booking-db:
         condition: service_healthy
+  booking:
+    <<: *api
+    command: ["services.booking.bootstrap.main:app"]
+    environment:
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://collector:4318
+      BOOKING_INTERNAL_KEY: ${BOOKING_INTERNAL_KEY}
+      PGHOST: booking-db
+      PGDATABASE: booking
+      PGUSER: booking_app
+      PGPASSWORD: ${BOOKING_APP_PASSWORD}
+    depends_on:
+      booking-migrate:
+        condition: service_completed_successfully
+      catalog:
+        condition: service_healthy
+  booking-expiry:
+    build: .
+    entrypoint: ["python", "-m", "services.booking.bootstrap.expiry"]
+    restart: on-failure
+    environment:
+      PGHOST: booking-db
+      PGDATABASE: booking
+      PGUSER: booking_app
+      PGPASSWORD: ${BOOKING_APP_PASSWORD}
+    depends_on:
+      booking-migrate:
+        condition: service_completed_successfully
   booking-replay:
     profiles: ["tools"]
     build: .

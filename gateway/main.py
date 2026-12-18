@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from typing import Annotated
 from uuid import UUID
 from contracts.catalog import Action, Details, Event, Listing, Search, Ticket
+from contracts.booking import HoldRequest, HoldReceipt
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
@@ -105,6 +106,24 @@ async def moderate(tenant: UUID, key: UUID, action: Action):
 
 app.include_router(organizer)
 app.include_router(moderator)
+
+
+@app.post("/api/holds", status_code=201, response_model=HoldReceipt)
+async def hold(data: HoldRequest, user: identity.Principal = Depends(identity.require("attendee"))):
+    with app.state.tracer.start_as_current_span("POST booking /holds", kind=SpanKind.CLIENT):
+        headers = {"X-Attendee-Id": str(user.subject),
+                   "X-Booking-Key": os.environ["BOOKING_INTERNAL_KEY"]}
+        propagate.inject(headers)
+        try:
+            async with httpx.AsyncClient(timeout=10, trust_env=False) as client:
+                response = await client.post("http://booking:8000/holds", headers=headers,
+                                             json=data.model_dump(mode="json"))
+                if response.status_code in (404, 409, 503):
+                    return JSONResponse(response.json(), status_code=response.status_code)
+                response.raise_for_status()
+                return response.json()
+        except httpx.HTTPError as exc:
+            raise HTTPException(503, "Booking unavailable") from exc
 
 
 async def forward(method, path, tenant=None, data=None, filters=None):

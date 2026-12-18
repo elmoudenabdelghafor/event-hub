@@ -4,7 +4,8 @@ from pathlib import Path
 
 from gateway.main import app
 from services.catalog.bootstrap.main import app as catalog
+from services.booking.bootstrap.main import app as booking
 
-for name, api in (("gateway", app), ("catalog", catalog)):
+for name, api in (("gateway", app), ("catalog", catalog), ("booking", booking)):
     Path(f"contracts/{name}.openapi.json").write_text(
         json.dumps(api.openapi(), indent=2, sort_keys=True) + "\n", encoding="utf-8")

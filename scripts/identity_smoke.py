@@ -101,6 +101,10 @@ def run():
             visitor = account("visitor")
             created.append(call("POST", "auth/register", data=visitor, expected=201)["subject"])
             attendee = login(visitor, "attendee")
+            missing = {"event_id": key, "ticket_type_id": str(uuid4()), "quantity": 1}
+            call("POST", "holds", manager, missing, 403)
+            call("POST", "holds", attendee, missing, 404)
+            print("Verified gateway to Booking to Catalog for unavailable events")
             block = f"moderation/users/{created[-1]}/block"
             call("PUT", block + "?blocked=true", platform)
             try:

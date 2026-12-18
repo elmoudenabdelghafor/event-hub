@@ -2,9 +2,12 @@
 from dataclasses import asdict
 from uuid import UUID
 
-from ..domain.aggregates import OrderCreated, OrderCancelled, TicketIssued, TicketCheckedIn
+from ..domain.aggregates import (OrderCreated, OrderCancelled, TicketIssued, TicketCheckedIn,
+                                 SeatsHeld, HoldExpired)
 
 SCHEMAS = {
+    "SeatsHeld": (1, SeatsHeld),
+    "HoldExpired": (1, HoldExpired),
     "OrderCreated": (2, OrderCreated),
     "OrderCancelled": (1, OrderCancelled),
     "TicketIssued": (1, TicketIssued),
