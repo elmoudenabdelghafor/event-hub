@@ -18,7 +18,7 @@ def configure():
         missing = [k for k in ("AUTH_JWT_SECRET", "AUTH_DB_PASSWORD", "REGISTRY_DB_PASSWORD",
                                "REGISTRY_APP_PASSWORD", "DEMO_ADMIN_PASSWORD",
                                "CATALOG_APP_PASSWORD", "CATALOG_RELAY_PASSWORD",
-                               "CATALOG_INTERNAL_KEY")
+                               "CATALOG_INTERNAL_KEY", "BOOKING_APP_PASSWORD")
                    if k not in keys]
         if missing:
             with path.open("a", encoding="utf-8") as stream:

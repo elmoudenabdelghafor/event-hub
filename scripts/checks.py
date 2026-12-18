@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 GROUPS = {
     "unit": ("tests", "test_common.py"),
     "catalog": ("tests", "test_catalog.py"),
+    "booking": ("tests", "test_booking.py"),
     "identity": ("tests", "test_identity.py"),
     "architecture": ("tests", "test_architecture.py"),
     "http": ("tests", "test_runtime.py"),

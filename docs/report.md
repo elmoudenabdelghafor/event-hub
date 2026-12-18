@@ -19,7 +19,7 @@ flowchart LR
     Hub -.-> Storage[Ticket storage]
 ```
 
-### Local deployment through Step 6
+### Local deployment through Step 7
 
 ```mermaid
 flowchart LR
@@ -32,6 +32,7 @@ flowchart LR
     Catalog --> Events[(Catalog and outbox)]
     Relay --> Events
     Relay --> Broker[RabbitMQ]
+    Replay[Booking replay job] --> Booking[(Booking event store and outbox)]
     Gateway --> Collector
     Catalog --> Collector
     Collector --> Jaeger
@@ -40,7 +41,7 @@ flowchart LR
     Grafana --> Jaeger
     subgraph Provisioned for later steps
         Redis
-        Databases[Booking, Payment, Notification and Reporting databases]
+        Databases[Payment, Notification and Reporting databases]
     end
 ```
 

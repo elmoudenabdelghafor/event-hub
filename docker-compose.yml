@@ -31,6 +31,8 @@ services:
     depends_on:
       registry-migrate:
         condition: service_completed_successfully
+      booking-migrate:
+        condition: service_completed_successfully
       auth:
         condition: service_healthy
       catalog:
@@ -132,6 +134,30 @@ services:
       POSTGRES_DB: catalog
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run python scripts/local.py up}
     volumes: [catalog-data:/var/lib/postgresql/data]
+  booking-migrate:
+    build: .
+    entrypoint: ["python", "-m", "services.booking.bootstrap.migrate"]
+    environment:
+      PGHOST: booking-db
+      PGDATABASE: booking
+      PGUSER: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      BOOKING_APP_PASSWORD: ${BOOKING_APP_PASSWORD:?Run python scripts/local.py config}
+    depends_on:
+      booking-db:
+        condition: service_healthy
+  booking-replay:
+    profiles: ["tools"]
+    build: .
+    entrypoint: ["python", "-m", "services.booking.bootstrap.replay"]
+    environment:
+      PGHOST: booking-db
+      PGDATABASE: booking
+      PGUSER: booking_app
+      PGPASSWORD: ${BOOKING_APP_PASSWORD}
+    depends_on:
+      booking-migrate:
+        condition: service_completed_successfully
   booking-db:
     <<: *db
     environment:

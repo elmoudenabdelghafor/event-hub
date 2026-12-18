@@ -73,6 +73,12 @@ Use [Swagger UI](http://localhost:8000/docs) with a seeded tenant admin. Run `py
 
 See [Catalog architecture and messages](docs/adr/08-search.md), [gateway OpenAPI](contracts/gateway.openapi.json) and [internal OpenAPI](contracts/catalog.openapi.json). Regenerate specs with `python -m scripts.openapi`. The relay sends approved ticket definitions and lifecycle messages to RabbitMQ. Booking consumption is pending.
 
+## Booking replay
+
+Run `python scripts/local.py up` to initialize the Booking database, then run `docker compose run --rm --build booking-replay`. The demo compares reconstructed Order and Ticket states and rolls back all sample data. The Booking store is an internal library at this stage. Inventory, public booking routes and outbound message delivery are pending.
+
+See [ADR-05](docs/adr/05-event-store.md) for expected versions, event schemas and the historical price upgrade.
+
 ## Local tests
 
 Use an activated virtual environment. These tests run without Docker and verify the HTTP call and trace relationships with an in-memory exporter.

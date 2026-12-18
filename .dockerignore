@@ -12,4 +12,7 @@
 !services/catalog/
 !services/catalog/**/*.py
 !services/catalog/**/*.sql
+!services/booking/
+!services/booking/**/*.py
+!services/booking/**/*.sql
 **/__pycache__

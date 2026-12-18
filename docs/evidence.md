@@ -33,6 +33,10 @@ The existing local registry migrated successfully and a clean disposable databas
 
 All 27 tests passed including six integration tests. tests/test_catalog.py covers domain rules, fake repository use cases and OpenAPI drift. tests/integration/test_catalog_flow.py verified PostgreSQL isolation, all search filters, moderation, cancellation and delivery of four event types to an isolated RabbitMQ queue with trace headers. The live identity script exercised gateway draft CRUD, ticket creation, denied cross-tenant access, moderator permissions and blocking an existing token. Ruff and all four import contracts passed.
 
+## Step 07 · Booking streams
+
+[ADR-05](adr/05-event-store.md) documents the Booking domain, application port and PostgreSQL adapter under services/booking. All 36 tests passed, including five Booking unit tests and four new PostgreSQL integration tests. Two concurrent writers produced one success and one version conflict. A simulated second outbox failure left zero rows in both tables. Replay preserved the original v1 record and reconstructed a two-seat total of 17000 centimes. The Compose demonstration replayed Order version 1 and Ticket version 2 and rolled back. Startup, tracing, lint and four import contracts passed. Inventory contention is a separate Step 08 test.
+
 ## Requirements mapping
 
 The supplied checklist references FR1–FR11 without their definitions. Add one row per official requirement when the wording is available. Record its ADR, code path, test and result. For each measurable quality requirement include the target, workload, observed value and evidence location.
