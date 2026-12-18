@@ -28,7 +28,7 @@ class PostgresInventory:
     def release_due(self):
         rows = self.db.execute("""
             SELECT order_id,ticket_type_id,quantity FROM seat_holds
-            WHERE tenant_id=%s AND released_at IS NULL AND expires_at<=now()
+            WHERE tenant_id=%s AND released_at IS NULL AND NOT checkout AND expires_at<=now()
             ORDER BY ticket_type_id, order_id LIMIT 100 FOR UPDATE SKIP LOCKED
         """, (tenant_id(),)).fetchall()
         for order, key, quantity in rows:

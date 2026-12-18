@@ -8,7 +8,7 @@ class HoldRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     event_id: UUID
     ticket_type_id: UUID
-    quantity: int = Field(gt=0, le=1000000, strict=True)
+    quantity: int = Field(gt=0, le=100, strict=True)
 
 
 class HoldReceipt(BaseModel):

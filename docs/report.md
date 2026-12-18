@@ -19,11 +19,12 @@ flowchart LR
     Hub -.-> Storage[Ticket storage]
 ```
 
-### Local deployment through Step 8
+### Local deployment through Step 11
 
 ```mermaid
 flowchart LR
-    Client --> Gateway
+    Browser --> Frontend[React and nginx]
+    Frontend --> Gateway
     Gateway --> Auth[Supabase Auth]
     Auth --> AuthDB[(Identity database)]
     Gateway --> Registry[(Registry with RLS)]
@@ -32,6 +33,13 @@ flowchart LR
     Catalog --> Events[(Catalog and outbox)]
     Relay --> Events
     Relay --> Broker[RabbitMQ]
+    Saga[Booking saga] --> Booking
+    Saga --> Payments[Simulated Payment API]
+    Payments --> Ledger[(Payment ledger)]
+    Saga <--> Broker
+    Broker <--> Generator[Ticket generator]
+    Generator --> Files[(Private ticket PDFs)]
+    Holds --> Files
     Gateway --> Holds[Booking API]
     Holds --> Catalog
     Holds --> Booking[(Booking inventory, holds, event store and outbox)]
@@ -45,7 +53,7 @@ flowchart LR
     Grafana --> Jaeger
     subgraph Provisioned for later steps
         Redis
-        Databases[Payment, Notification and Reporting databases]
+        Databases[Notification and Reporting databases]
     end
 ```
 

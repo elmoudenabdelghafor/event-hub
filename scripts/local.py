@@ -18,7 +18,9 @@ def configure():
         missing = [k for k in ("AUTH_JWT_SECRET", "AUTH_DB_PASSWORD", "REGISTRY_DB_PASSWORD",
                                "REGISTRY_APP_PASSWORD", "DEMO_ADMIN_PASSWORD",
                                "CATALOG_APP_PASSWORD", "CATALOG_RELAY_PASSWORD",
-                               "CATALOG_INTERNAL_KEY", "BOOKING_APP_PASSWORD", "BOOKING_INTERNAL_KEY")
+                               "CATALOG_INTERNAL_KEY", "BOOKING_APP_PASSWORD", "BOOKING_INTERNAL_KEY",
+                               "PAYMENT_APP_PASSWORD", "PAYMENT_INTERNAL_KEY",
+                               "TICKET_SIGNING_KEY", "TICKET_STORAGE_SECRET")
                    if k not in keys]
         if missing:
             with path.open("a", encoding="utf-8") as stream:
@@ -66,7 +68,8 @@ def smoke():
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=["up", "down", "smoke", "config", "identity", "seed"])
+    parser.add_argument("action", choices=["up", "down", "smoke", "config", "identity", "seed",
+                                           "checkout"])
     action = parser.parse_args().action
     if action in ("up", "config"):
         configure()
@@ -78,9 +81,9 @@ if __name__ == "__main__":
         compose("down")
     if action in ("smoke", "up"):
         smoke()
-    if action == "identity":
+    if action in ("identity", "checkout"):
         subprocess.run(["docker", "compose", "exec", "-T", "gateway", "python", "-"],
-                       input=(ROOT / "scripts/identity_smoke.py").read_bytes(),
+                       input=(ROOT / f"scripts/{action}_smoke.py").read_bytes(),
                        cwd=ROOT, check=True)
     if action == "seed":
         configure()

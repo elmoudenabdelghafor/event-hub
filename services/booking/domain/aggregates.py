@@ -1,6 +1,7 @@
 """Pure Booking state transitions. Replay never calls external services."""
 from dataclasses import dataclass, replace
 from uuid import UUID
+from .saga import Created, Held, State, SagaEvent, PaymentSucceeded, Failed
 
 
 @dataclass(frozen=True)
@@ -51,7 +52,7 @@ class HoldExpired:
     pass
 
 
-Event = OrderCreated | OrderCancelled | TicketIssued | TicketCheckedIn | SeatsHeld | HoldExpired
+Event = OrderCreated | OrderCancelled | TicketIssued | TicketCheckedIn | SeatsHeld | HoldExpired | SagaEvent
 
 
 @dataclass(frozen=True)
@@ -61,6 +62,7 @@ class Order:
     cancellation: OrderCancelled | None = None
     hold: SeatsHeld | None = None
     expired: bool = False
+    phase: State = Created()
 
     @property
     def total_minor(self):
@@ -81,11 +83,16 @@ def evolve(key: UUID, state: Order | Ticket | None, event: Event) -> Order | Tic
         if isinstance(event, TicketIssued):
             return Ticket(key, event)
     if isinstance(state, Order) and not state.cancellation and not state.expired:
-        if isinstance(event, SeatsHeld) and state.hold is None:
-            return replace(state, hold=event)
-        if isinstance(event, HoldExpired) and state.hold is not None:
+        if isinstance(event, SagaEvent):
+            if isinstance(event, PaymentSucceeded) and event.quantity != state.details.quantity:
+                raise ValueError("Payment quantity mismatch")
+            phase = state.phase.advance(event)
+            return replace(state, phase=phase, hold=None if isinstance(phase, Failed) else state.hold)
+        if isinstance(event, SeatsHeld) and isinstance(state.phase, Created):
+            return replace(state, hold=event, phase=Held())
+        if isinstance(event, HoldExpired) and isinstance(state.phase, Held):
             return replace(state, expired=True, hold=None)
-        if isinstance(event, OrderCancelled) and state.hold is None:
+        if isinstance(event, OrderCancelled) and isinstance(state.phase, Created):
             return replace(state, cancellation=event)
     if isinstance(state, Ticket) and isinstance(event, TicketCheckedIn) and not state.check_in:
         return replace(state, check_in=event)

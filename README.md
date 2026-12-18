@@ -19,6 +19,27 @@ The first run generates an ignored .env with random local passwords. If you alre
 
 Repeat verification with `make smoke` or `python scripts/local.py smoke`. Use `docker compose ps` and `docker compose logs gateway catalog collector jaeger` to diagnose startup or trace failures. If the engine is unavailable, check free disk space and confirm `docker info` returns a server. Stop with `make down` or `python scripts/local.py down`. PostgreSQL volumes persist. Traces and dashboards are ephemeral.
 
+## Website
+
+Open [EventHub](http://localhost:5173) after startup. On a fresh installation, run `python scripts/local.py seed` once to create two local organizer accounts and 13 published demonstration events. Repeated seeding skips existing titles. Never run the local showcase seed against a hosted catalog.
+
+Use Discover to browse featured events and filter upcoming dates in Morocco time. Prices use MAD. Click a card for ticket information. Hearts save events in this browser, separately for guests and each signed-in account. Sign up creates an attendee and immediately signs in. Log in also supports existing organizer and platform accounts. A tab keeps its token in session storage until expiry or logout. Logout clears this tab.
+
+### Dashboard walkthrough
+
+Open [Dashboard](http://localhost:5173/dashboard) after signing in. Each role sees its own workspace.
+
+- **Attendee** — Open an event, select Get tickets, choose a quantity and reserve seats. The countdown uses the deadline returned by Booking. Choose a simulated payment outcome. Open My tickets to resume a reservation, check an order, display its QR codes or download individual PDFs. New orders record the event title, city, time and ticket label at reservation time. Older orders may show only their IDs.
+- **Organizer** — Use the demo accounts below. Create and edit drafts, add ticket types, cancel events and monitor sales and scans. Times entered in the editor use the displayed browser time zone. Event listings display Morocco time. Staff can manage events and scan admissions. Tenant admins can also edit settings, create staff accounts and revoke membership. Removing access leaves the underlying auth account intact.
+- **Entry desk** — On Check-in, choose an image containing one QR code, allow the browser camera on localhost or HTTPS, or paste the copied code. Confirm admission once. A second attempt is rejected. Scanning an image expects PNG/JPEG, not the whole PDF.
+- **Platform administrator** — Use the bootstrap command below to create a local operator. Onboard organizations, filter event reviews by company, approve drafts that have tickets, suspend or remove listings, and block or unblock other accounts.
+
+The organizer figures are current issued ticket counts, check-ins and gross ticket prices queried directly from Booking. They exclude fees and refund adjustments. Cancellations do not yet refund issued tickets. Notification settings are stored for the upcoming notification service.
+
+To repeat the complete browser scenario, set `TEST_WORKSPACES=1` in the frontend terminal and run `npm test -- roles.spec.ts` with the local stack running. This test creates local synthetic accounts, an organization, a listing, orders and ticket artifacts. It removes the temporary platform operator and cancels the test event on success. Other test records remain.
+
+Compose builds the React and TypeScript app with Vite and serves it through nginx. Requests to /api go to the gateway over the Compose network. Set FRONTEND_PORT in .env to change the website port. To develop with hot reload, stop only the frontend container, then run `npm ci` and `npm run dev` inside frontend with the gateway on port 8000. The production check is `npm run build`. Browser checks use `npm test` against a running seeded site. They use Edge on Windows and Playwright Chromium elsewhere. Set TEST_REGISTRATION=1 to create a synthetic local attendee for login tests. [Photo sources](frontend/PHOTOS.md).
+
 ## Identity and tenant onboarding
 
 Run `python scripts/local.py up` after updating. It adds missing local identity secrets to .env and starts Supabase Auth and a separate registry. Keep these credentials with their matching volumes. Run `python scripts/local.py identity` for a self-cleaning four-role smoke test.
@@ -52,7 +73,7 @@ Use `python scripts/local.py identity` for the live two-tenant API test and `pyt
 
 ## Catalog walkthrough
 
-Use [Swagger UI](http://localhost:8000/docs) with a seeded tenant admin. Run `python scripts/local.py up` first to apply migrations. The demo seed creates organizers and leaves the event list empty until approval.
+Use [Swagger UI](http://localhost:8000/docs) with a seeded tenant admin. Run `python scripts/local.py up` first to apply migrations. The seed publishes local samples. New drafts require approval.
 
 1. Call `POST /api/tenant/events` with the following draft and save its id and tenant_id.
 
@@ -75,7 +96,7 @@ See [Catalog architecture and messages](docs/adr/08-search.md), [gateway OpenAPI
 
 ## Booking replay
 
-Run `python scripts/local.py up` to initialize the Booking database, then run `docker compose run --rm --build booking-replay`. The demo compares reconstructed Order and Ticket states and rolls back all sample data. Booking outbox delivery is pending.
+Run `python scripts/local.py up` to initialize the Booking database, then run `docker compose run --rm --build booking-replay`. The demo compares reconstructed Order and Ticket states and rolls back all sample data. Checkout messages are now dispatched by the Booking saga worker.
 
 See [ADR-05](docs/adr/05-event-store.md) for expected versions, event schemas and the historical price upgrade.
 
@@ -91,9 +112,24 @@ Log in as an attendee, then copy an upcoming event ID and one of its ticket IDs 
 }
 ```
 
-HTTP 201 returns an order ID, ten-minute expiry, quantity and price. HTTP 409 indicates unavailable inventory or an event that has started. All holds expire automatically until payment is implemented. Each POST is a separate reservation.
+HTTP 201 returns an order ID, ten-minute expiry, quantity and price. HTTP 409 indicates unavailable inventory or an event that has started. Each POST is a separate reservation of 1–100 seats. Start payment before expiry.
 
 Run `python -m unittest tests.integration.test_booking_store.BookingStoreTests.test_flash_sale_and_scheduled_expiry` with Docker for the 100-request test. Alternatively, with PostgreSQL tools on PATH, `python -m scripts.booking_test` creates and removes an isolated native test cluster. See [ADR-07](docs/adr/07-inventory.md) and the [Booking contract](contracts/booking.openapi.json).
+
+## Payment, tickets and check-in
+
+After `python scripts/local.py up`, run `python scripts/local.py checkout` or `make checkout` for an automated local demonstration. It provisions synthetic accounts and a two-seat event, checks all four simulation modes, downloads a PDF, races two scans and prints a Jaeger trace link. It deletes the test auth accounts and cancels the event. The synthetic tenant, membership, history and artifacts remain in local storage. No real money moves.
+
+To try it manually in [Swagger](http://localhost:8000/docs), use the order ID from your hold.
+
+1. As the attendee call `POST /api/orders/{key}/pay` with `{"mode":"success"}`. Expect 202. The order ID doubles as the payment idempotency key. Repeating the same command is safe. Changing modes requires a new order.
+2. Poll `GET /api/orders/{key}` until TicketsIssued. The response contains a ticket ID and signed code for each seat. Only the buying attendee can retrieve these.
+3. Download `GET /api/orders/{key}/tickets/{ticket}.pdf`. Keep the PDF and code private.
+4. As the event's organizer or staff member, call `POST /api/check-in` with `{"code":"<signed code>"}`. A second scan returns 409.
+
+The local modes `decline` and `5xx` settle as Failed. The `timeout` mode simulates a late successful charge and settles as Refunded. All three release seats. These sandbox controls must be disabled for real payments.
+
+Ticket PDFs default to the private ticket-files volume. To use an existing private S3-compatible bucket, configure TICKET_BUCKET, TICKET_STORAGE_USER, TICKET_STORAGE_SECRET, TICKET_REGION and optionally TICKET_ENDPOINT in .env before startup. Use deployment credentials and keep TICKET_SIGNING_KEY stable. Switching storage does not migrate existing files. See [payment and ticket design](docs/adr/06-saga.md) and the [Payment API](contracts/payment.openapi.json).
 
 ## Local tests
 

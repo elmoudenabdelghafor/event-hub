@@ -15,4 +15,9 @@
 !services/booking/
 !services/booking/**/*.py
 !services/booking/**/*.sql
+!services/payment/
+!services/payment/**/*.py
+!services/payment/**/*.sql
+!functions/
+!functions/**/*.py
 **/__pycache__

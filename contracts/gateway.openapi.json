@@ -199,7 +199,7 @@
           },
           "quantity": {
             "exclusiveMinimum": 0.0,
-            "maximum": 1000000.0,
+            "maximum": 100.0,
             "title": "Quantity",
             "type": "integer"
           },
@@ -273,6 +273,40 @@
           "admin"
         ],
         "title": "Onboarding",
+        "type": "object"
+      },
+      "PayRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "mode": {
+            "default": "success",
+            "enum": [
+              "success",
+              "decline",
+              "timeout",
+              "5xx"
+            ],
+            "title": "Mode",
+            "type": "string"
+          }
+        },
+        "title": "PayRequest",
+        "type": "object"
+      },
+      "Scan": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "title": "Scan",
         "type": "object"
       },
       "Settings": {
@@ -506,6 +540,47 @@
           }
         },
         "summary": "Register"
+      }
+    },
+    "/api/check-in": {
+      "post": {
+        "operationId": "scan_api_check_in_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Scan"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Scan"
       }
     },
     "/api/events": {
@@ -942,6 +1017,27 @@
         "summary": "Moderate"
       }
     },
+    "/api/moderation/users": {
+      "get": {
+        "operationId": "accounts_api_moderation_users_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Accounts"
+      }
+    },
     "/api/moderation/users/{subject}/block": {
       "put": {
         "operationId": "moderate_user_api_moderation_users__subject__block_put",
@@ -992,6 +1088,174 @@
           }
         ],
         "summary": "Moderate User"
+      }
+    },
+    "/api/orders": {
+      "get": {
+        "operationId": "orders_api_orders_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Orders"
+      }
+    },
+    "/api/orders/{key}": {
+      "get": {
+        "operationId": "status_api_orders__key__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Status"
+      }
+    },
+    "/api/orders/{key}/pay": {
+      "post": {
+        "operationId": "pay_api_orders__key__pay_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Pay"
+      }
+    },
+    "/api/orders/{key}/tickets/{ticket}.pdf": {
+      "get": {
+        "operationId": "pdf_api_orders__key__tickets__ticket__pdf_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "ticket",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Ticket",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/pdf": {}
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Pdf"
       }
     },
     "/api/tenant": {
@@ -1464,7 +1728,47 @@
         "summary": "Ticket"
       }
     },
+    "/api/tenant/sales": {
+      "get": {
+        "operationId": "sales_api_tenant_sales_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Sales"
+      }
+    },
     "/api/tenant/staff": {
+      "get": {
+        "operationId": "team_api_tenant_staff_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Team"
+      },
       "post": {
         "operationId": "staff_api_tenant_staff_post",
         "requestBody": {
@@ -1505,7 +1809,69 @@
         "summary": "Staff"
       }
     },
+    "/api/tenant/staff/{subject}": {
+      "delete": {
+        "operationId": "revoke_api_tenant_staff__subject__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "subject",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Subject",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Revoke"
+      }
+    },
     "/api/tenants": {
+      "get": {
+        "operationId": "companies_api_tenants_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Companies"
+      },
       "post": {
         "operationId": "onboard_api_tenants_post",
         "requestBody": {

@@ -55,3 +55,25 @@ def provision(credentials, role, tenant=None):
 def login(credentials: Credentials):
     result = request("/token?grant_type=password", credentials)
     return {key: result[key] for key in ("access_token", "token_type", "expires_in")}
+
+
+def directory():
+    token = jwt.encode({"role": "service_role", "exp": int(time.time()) + 60},
+                       secret(), algorithm="HS256")
+    users = []
+    try:
+        with httpx.Client(headers={"Authorization": f"Bearer {token}"}, trust_env=False) as api:
+            page = 1
+            while True:
+                response = api.get(os.environ["AUTH_URL"] + "/admin/users",
+                                   params={"page": page, "per_page": 100})
+                batch = response.raise_for_status().json()["users"]
+                for account in batch:
+                    meta = account.get("app_metadata") or {}
+                    users.append({"id": account["id"], "email": account.get("email", ""),
+                                  "role": meta.get("role"), "tenant_id": meta.get("tenant_id")})
+                if len(batch) < 100:
+                    return users
+                page += 1
+    except (httpx.HTTPError, ValueError, KeyError) as exc:
+        raise HTTPException(503, "Directory unavailable") from exc

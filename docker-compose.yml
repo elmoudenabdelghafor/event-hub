@@ -13,7 +13,24 @@ x-db: &db
     test: ["CMD-SHELL", "pg_isready -U postgres -d $$POSTGRES_DB"]
     interval: 5s
     retries: 12
+x-storage: &storage
+  TICKET_SIGNING_KEY: ${TICKET_SIGNING_KEY:?Run python scripts/local.py config}
+  TICKET_BUCKET: ${TICKET_BUCKET:-}
+  TICKET_ENDPOINT: ${TICKET_ENDPOINT:-}
+  AWS_ACCESS_KEY_ID: ${TICKET_STORAGE_USER:-}
+  AWS_SECRET_ACCESS_KEY: ${TICKET_STORAGE_SECRET:-}
+  AWS_DEFAULT_REGION: ${TICKET_REGION:-us-east-1}
 services:
+  frontend:
+    build: ./frontend
+    ports: ["127.0.0.1:${FRONTEND_PORT:-5173}:80"]
+    depends_on:
+      gateway:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1/"]
+      interval: 5s
+      retries: 12
   gateway:
     <<: *api
     environment:
@@ -150,7 +167,9 @@ services:
   booking:
     <<: *api
     command: ["services.booking.bootstrap.main:app"]
+    volumes: [ticket-files:/tickets:ro]
     environment:
+      <<: *storage
       OTEL_EXPORTER_OTLP_ENDPOINT: http://collector:4318
       BOOKING_INTERNAL_KEY: ${BOOKING_INTERNAL_KEY}
       PGHOST: booking-db
@@ -161,6 +180,37 @@ services:
       booking-migrate:
         condition: service_completed_successfully
       catalog:
+        condition: service_healthy
+  booking-saga:
+    build: .
+    entrypoint: ["python", "-m", "services.booking.bootstrap.worker"]
+    restart: on-failure
+    environment:
+      PGHOST: booking-db
+      PGDATABASE: booking
+      PGUSER: booking_app
+      PGPASSWORD: ${BOOKING_APP_PASSWORD}
+      PAYMENT_INTERNAL_KEY: ${PAYMENT_INTERNAL_KEY}
+      RABBITMQ_PASSWORD: ${RABBITMQ_DEFAULT_PASS}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://collector:4318
+    depends_on:
+      booking-migrate:
+        condition: service_completed_successfully
+      payment:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+  ticket-generator:
+    build: .
+    entrypoint: ["python", "-m", "functions.ticket_generator.runner"]
+    restart: on-failure
+    environment:
+      <<: *storage
+      RABBITMQ_PASSWORD: ${RABBITMQ_DEFAULT_PASS}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://collector:4318
+    volumes: [ticket-files:/tickets]
+    depends_on:
+      rabbitmq:
         condition: service_healthy
   booking-expiry:
     build: .
@@ -192,6 +242,31 @@ services:
       POSTGRES_DB: booking
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run python scripts/local.py up}
     volumes: [booking-data:/var/lib/postgresql/data]
+  payment-migrate:
+    build: .
+    entrypoint: ["python", "-m", "services.payment.bootstrap.migrate"]
+    environment:
+      PGHOST: payment-db
+      PGDATABASE: payment
+      PGUSER: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PAYMENT_APP_PASSWORD: ${PAYMENT_APP_PASSWORD:?Missing payment password}
+    depends_on:
+      payment-db:
+        condition: service_healthy
+  payment:
+    <<: *api
+    command: ["services.payment.bootstrap.main:app"]
+    environment:
+      PGHOST: payment-db
+      PGDATABASE: payment
+      PGUSER: payment_app
+      PGPASSWORD: ${PAYMENT_APP_PASSWORD}
+      PAYMENT_INTERNAL_KEY: ${PAYMENT_INTERNAL_KEY:?Missing payment key}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://collector:4318
+    depends_on:
+      payment-migrate:
+        condition: service_completed_successfully
   payment-db:
     <<: *db
     environment:
@@ -244,6 +319,7 @@ services:
     volumes: ["./deploy/local/datasources.yml:/etc/grafana/provisioning/datasources/local.yml:ro"]
     ports: ["127.0.0.1:${GRAFANA_PORT:-13000}:3000"]
 volumes:
+  ticket-files:
   auth-data:
   registry-data:
   catalog-data:

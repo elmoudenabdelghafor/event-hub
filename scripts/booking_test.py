@@ -16,6 +16,7 @@ def setup(cls):
     root = Path(cls.enterClassContext(tempfile.TemporaryDirectory()))
     data = str(root / "data")
     password = secrets.token_hex(24)
+    cls.owner_password = password
     pwfile = root / "password"
     pwfile.write_text(password)
     subprocess.run(["initdb", "-D", data, "-U", "postgres", "-A", "scram-sha-256",

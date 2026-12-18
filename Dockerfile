@@ -7,4 +7,6 @@ COPY contracts contracts
 COPY gateway gateway
 COPY services/catalog services/catalog
 COPY services/booking services/booking
+COPY services/payment services/payment
+COPY functions functions
 ENTRYPOINT ["python","-m","uvicorn","--host","0.0.0.0","--port","8000","--no-access-log","--log-level","warning"]

@@ -119,6 +119,31 @@ def configure(config: registry.Settings, user: Principal = Depends(require("tena
     return registry.update(user.tenant, config)
 
 
+@router.get("/tenants")
+def companies(user: Principal = Depends(require("platform_admin"))):
+    return registry.directory()
+
+
+@router.get("/moderation/users")
+def accounts(user: Principal = Depends(require("platform_admin"))):
+    blocked = registry.blocked_subjects()
+    return [dict(item, blocked=item["id"] in blocked) for item in provider.directory()]
+
+
+@router.get("/tenant/staff")
+def team(user: Principal = Depends(require("tenant_admin"))):
+    ids = registry.staff_ids()
+    return [item for item in provider.directory() if item["id"] in ids
+            and item["tenant_id"] == str(user.tenant) and item["role"] == "organizer_staff"]
+
+
+@router.delete("/tenant/staff/{subject}")
+def revoke(subject: UUID, user: Principal = Depends(require("tenant_admin"))):
+    if not registry.remove_staff(subject):
+        raise HTTPException(404, "Staff account unavailable")
+    return {"removed": subject}
+
+
 @router.put("/moderation/users/{subject}/block")
 def moderate_user(subject: UUID, blocked: bool,
                   user: Principal = Depends(require("platform_admin"))):

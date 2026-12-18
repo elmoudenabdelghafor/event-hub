@@ -59,6 +59,8 @@ class ContractTests(unittest.TestCase):
         from gateway.main import app
         from services.catalog.bootstrap.main import app as catalog
         from services.booking.bootstrap.main import app as booking
-        for name, api in (("gateway", app), ("catalog", catalog), ("booking", booking)):
+        from services.payment.bootstrap.main import app as payment
+        for name, api in (("gateway", app), ("catalog", catalog), ("booking", booking),
+                          ("payment", payment)):
             spec = Path(f"contracts/{name}.openapi.json")
             self.assertEqual(json.loads(spec.read_text(encoding="utf-8")), api.openapi())

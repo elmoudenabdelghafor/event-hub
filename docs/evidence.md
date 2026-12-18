@@ -45,6 +45,30 @@ In tests/integration/test_booking_store.py the Booking HTTP test used a fixed Ca
 
 The live Compose stack started successfully. The gateway smoke test verified organizer denial and a missing-event response through Booking and Catalog. The live test did not reserve seats on a published production event.
 
+## Steps 09–11 · Payment, compensation and ticket generation
+
+[ADR-06](adr/06-saga.md) maps order transitions, the simulated ledger, the outbox, RabbitMQ and the function. The test report recorded 47 passing tests, including 15 integration tests. Ruff passed and all four architecture contracts held.
+
+| Check | Evidence |
+|---|---|
+| Payment retries and late arrivals | tests/integration/test_booking_store.py verifies one provider call, payload conflict, refund replay and reverse-before-charge |
+| Compensation | The same suite rejects expired holds, restores capacity once after generation failure and ignores a late successful callback |
+| Ticket delivery | tests/test_checkout.py verifies deterministic PDF keys, schema guards, signature tampering and tenant binding. The S3 client is mocked |
+| End to end | scripts/checkout_smoke.py returned Failed for decline and 5xx, Refunded for timeout and TicketsIssued with two PDFs for success. One PDF download was verified. Concurrent scans returned 200 and 409 |
+| Trace | Local Jaeger trace d890113f190ed68ac705b7407f420ea0 included gateway, catalog, booking, booking-saga, payment and ticket-generator. The demo propagates one client trace across requests. Jaeger storage is ephemeral |
+
+The live run used the local RabbitMQ runner and private volume. Hosted FaaS deployment and managed bucket verification remain pending.
+
+## Frontend F1–F3
+
+The production build runs in nginx on localhost:5173. The gateway returned 13 published events after two consecutive seed runs. Playwright in headless Edge verified search, city and category filtering, carousel navigation, event details, saving, reload persistence and removal at widths 1440, 768, 390 and 320 pixels. A separate opt-in registration test passed with a synthetic local attendee, including password mismatch handling, automatic sign-in, refresh, logout and a subsequent login. Saved IDs are browser-local. Checkout remains accessible through the API.
+
+## Frontend F4–F7
+
+The production build passed the four-role Edge scenario in frontend/tests/roles.spec.ts. It created an organization and staff account, edited settings, published a ticketed draft and purchased two seats. The attendee wallet preserved the order across reloads and downloaded a PDF. The organizer dashboard reported two sales totaling 360 MAD. The mobile staff view decoded an image of the actual rendered QR, admitted once and rejected the second attempt with 409. The test revoked staff access, blocked and unblocked a user, suspended the listing and removed it. Camera hardware was not exercised.
+
+All 48 backend tests passed including 16 integration tests. The new database test checks that a different buyer sees no orders, unissued holds are excluded from sales, and a different tenant sees no sales. These figures are direct Booking queries. Step 13 will add replayable reporting projections.
+
 ## Requirements mapping
 
 The supplied checklist references FR1–FR11 without their definitions. Add one row per official requirement when the wording is available. Record its ADR, code path, test and result. For each measurable quality requirement include the target, workload, observed value and evidence location.

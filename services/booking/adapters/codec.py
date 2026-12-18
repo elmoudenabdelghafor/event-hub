@@ -1,11 +1,18 @@
 """Stable wire names and schema upgrades, independent of stream positions."""
 from dataclasses import asdict
 from uuid import UUID
+from ..domain.saga import (PaymentPending, PaymentSucceeded, CompensationRequested,
+                           SeatsReleased, TicketsIssued)
 
 from ..domain.aggregates import (OrderCreated, OrderCancelled, TicketIssued, TicketCheckedIn,
                                  SeatsHeld, HoldExpired)
 
 SCHEMAS = {
+    "PaymentPending": (1, PaymentPending),
+    "PaymentSucceeded": (1, PaymentSucceeded),
+    "CompensationRequested": (1, CompensationRequested),
+    "SeatsReleased": (1, SeatsReleased),
+    "TicketsIssued": (1, TicketsIssued),
     "SeatsHeld": (1, SeatsHeld),
     "HoldExpired": (1, HoldExpired),
     "OrderCreated": (2, OrderCreated),

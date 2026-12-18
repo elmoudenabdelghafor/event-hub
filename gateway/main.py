@@ -17,6 +17,7 @@ from opentelemetry.trace import SpanKind
 from libs.platform_common.telemetry import create_api
 from libs.platform_common.tenant import tenant_id
 from . import identity, registry
+from .orders import router as order_routes
 
 
 @asynccontextmanager
@@ -27,6 +28,7 @@ async def lifespan(app):
 
 app = create_api("gateway", lifespan=lifespan)
 app.include_router(identity.router)
+app.include_router(order_routes)
 CATALOG_URL = os.getenv("CATALOG_URL", "http://catalog:8000")
 
 

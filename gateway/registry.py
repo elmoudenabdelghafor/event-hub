@@ -75,6 +75,29 @@ def blocked(subject: UUID):
         return bool(db.execute("SELECT 1 FROM blocked_users WHERE subject=%s", (subject,)).fetchone())
 
 
+def directory():
+    with psycopg.connect(connect_timeout=4) as db:
+        return [{"tenant_id": key, "name": name} for key, name in
+                db.execute("SELECT * FROM organizer_directory()").fetchall()]
+
+
+def blocked_subjects():
+    with psycopg.connect(connect_timeout=4) as db:
+        return {str(row[0]) for row in db.execute("SELECT subject FROM blocked_users")}
+
+
+def staff_ids():
+    with transaction() as db:
+        return {str(row[0]) for row in db.execute(
+            "SELECT subject FROM memberships WHERE role='organizer_staff'")}
+
+
+def remove_staff(subject):
+    with transaction() as db:
+        return db.execute("DELETE FROM memberships WHERE subject=%s AND tenant_id=%s "
+                          "AND role='organizer_staff'", (subject, tenant_id())).rowcount
+
+
 def set_block(subject: UUID, block: bool):
     with psycopg.connect(connect_timeout=4) as db:
         if block:

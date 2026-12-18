@@ -5,6 +5,7 @@ from uuid import UUID
 
 import httpx
 import psycopg
+from psycopg.types.json import Jsonb
 from fastapi import Header, HTTPException
 from opentelemetry.propagate import inject
 
@@ -15,8 +16,10 @@ from libs.platform_common.tenant import tenant_scope
 from ..adapters.inventory import PostgresInventory
 from ..adapters.postgres import transaction
 from ..application.holds import Offer, Unavailable, reserve
+from .orders import router
 
 app = create_api("booking")
+app.include_router(router)
 
 
 def published(event_id):
@@ -47,7 +50,12 @@ def hold(data: HoldRequest, x_attendee_id: UUID = Header(), x_booking_key: str =
     offer = Offer(event.id, ticket.id, ticket.capacity, ticket.price_minor)
     try:
         with tenant_scope(event.tenant_id), psycopg.connect(connect_timeout=4) as db, transaction(db) as store:
-            return reserve(store, PostgresInventory(db), x_attendee_id, offer, data.quantity)
+            receipt = reserve(store, PostgresInventory(db), x_attendee_id, offer, data.quantity)
+            info = event.model_dump(mode="json", include={"title", "city", "starts_at", "category"})
+            info["ticket_name"] = ticket.name
+            db.execute("UPDATE seat_holds SET event_info=%s WHERE order_id=%s",
+                       (Jsonb(info), receipt["order_id"]))
+            return receipt
     except Unavailable as exc:
         raise HTTPException(409, "Insufficient seats") from exc
     except psycopg.Error as exc:

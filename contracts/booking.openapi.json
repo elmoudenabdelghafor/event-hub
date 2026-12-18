@@ -59,7 +59,7 @@
           },
           "quantity": {
             "exclusiveMinimum": 0.0,
-            "maximum": 1000000.0,
+            "maximum": 100.0,
             "title": "Quantity",
             "type": "integer"
           },
@@ -75,6 +75,40 @@
           "quantity"
         ],
         "title": "HoldRequest",
+        "type": "object"
+      },
+      "PayRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "mode": {
+            "default": "success",
+            "enum": [
+              "success",
+              "decline",
+              "timeout",
+              "5xx"
+            ],
+            "title": "Mode",
+            "type": "string"
+          }
+        },
+        "title": "PayRequest",
+        "type": "object"
+      },
+      "Scan": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "title": "Scan",
         "type": "object"
       },
       "ValidationError": {
@@ -118,6 +152,63 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/check-in": {
+      "post": {
+        "operationId": "check_in_check_in_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-tenant-id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "X-Tenant-Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-booking-key",
+            "required": true,
+            "schema": {
+              "title": "X-Booking-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Scan"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Check In"
+      }
+    },
     "/health": {
       "get": {
         "operationId": "health_health_get",
@@ -191,6 +282,291 @@
           }
         },
         "summary": "Hold"
+      }
+    },
+    "/orders": {
+      "get": {
+        "operationId": "orders_orders_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-attendee-id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "X-Attendee-Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-booking-key",
+            "required": true,
+            "schema": {
+              "title": "X-Booking-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Orders"
+      }
+    },
+    "/orders/{key}": {
+      "get": {
+        "operationId": "read_orders__key__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-attendee-id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "X-Attendee-Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-booking-key",
+            "required": true,
+            "schema": {
+              "title": "X-Booking-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Read"
+      }
+    },
+    "/orders/{key}/pay": {
+      "post": {
+        "operationId": "pay_orders__key__pay_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-attendee-id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "X-Attendee-Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-booking-key",
+            "required": true,
+            "schema": {
+              "title": "X-Booking-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Pay"
+      }
+    },
+    "/orders/{key}/tickets/{ticket}.pdf": {
+      "get": {
+        "operationId": "download_orders__key__tickets__ticket__pdf_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "ticket",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Ticket",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-attendee-id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "X-Attendee-Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-booking-key",
+            "required": true,
+            "schema": {
+              "title": "X-Booking-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Download"
+      }
+    },
+    "/sales": {
+      "get": {
+        "operationId": "stats_sales_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-tenant-id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "X-Tenant-Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-booking-key",
+            "required": true,
+            "schema": {
+              "title": "X-Booking-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Stats"
       }
     }
   }

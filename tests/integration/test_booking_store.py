@@ -24,12 +24,17 @@ from services.booking.bootstrap.main import app as booking
 from services.booking.bootstrap.expiry import sweep
 from services.booking.application.holds import Offer, reserve
 from services.booking.adapters.inventory import PostgresInventory
+from services.booking.adapters.dashboard import history, sales
+from services.booking.adapters.checkout import begin, advance, finish, InvalidCheckout
+from services.booking.domain.saga import label
+from unittest.mock import Mock
 
 
 class BookingStoreTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         password = secrets.token_hex(24)
+        cls.owner_password = password
         pg = (DockerContainer("postgres:16-alpine").with_env("POSTGRES_PASSWORD", password)
               .with_exposed_ports(5432))
         cls.enterClassContext(pg)
@@ -187,3 +192,103 @@ class BookingStoreTests(unittest.TestCase):
         self.assertEqual(self.counts(), (0, 0))
         with transaction(self.db):
             self.assertEqual(self.db.execute("SELECT count(*) FROM inventory").fetchone(), (0,))
+
+    def test_dashboard_isolation(self):
+        offer = Offer(uuid4(), uuid4(), 2, 450)
+        buyer = uuid4()
+        with transaction(self.db) as store:
+            key = reserve(store, PostgresInventory(self.db), buyer, offer, 2)["order_id"]
+        with patch.dict(os.environ, PGHOST=self.app["host"], PGPORT=str(self.app["port"]),
+                        PGDATABASE=self.app["dbname"], PGUSER=self.app["user"],
+                        PGPASSWORD=self.app["password"]):
+            self.assertEqual(history(uuid4()), [])
+            row, = history(buyer)
+            self.assertEqual((row["order_id"], row["status"], row["total_minor"]),
+                             (key, "SeatsHeld", 900))
+            self.assertEqual(sales(self.tenant), [])
+            with transaction(self.db) as store:
+                begin(store, key, "success")
+                payments = Mock()
+                payments.request.return_value = "paid"
+                pending = self.db.execute("SELECT envelope FROM outbox "
+                                          "WHERE envelope->>'event_type'='PaymentPending'").fetchone()[0]
+                advance(store, pending, payments, Mock())
+                cause = self.db.execute("SELECT event_id FROM outbox "
+                                        "WHERE envelope->>'event_type'='PaymentSucceeded'").fetchone()[0]
+                finish(store, {"event_type": "TicketsGenerated", "payload": {
+                    "stream_id": str(key), "cause": str(cause)}})
+            self.assertEqual(history(buyer)[0]["status"], "TicketsIssued")
+            self.assertEqual(sales(uuid4()), [])
+            self.assertEqual(sales(self.tenant), [{"event_id": offer.event_id, "sold": 2,
+                                                  "revenue": 900, "scanned": 0}])
+
+    def test_generation_failure_refunds_once(self):
+        offer = Offer(uuid4(), uuid4(), 2, 450)
+        payments = Mock()
+        payments.request.side_effect = ["paid", "refunded"]
+        with transaction(self.db) as store:
+            inventory = PostgresInventory(self.db)
+            key = reserve(store, inventory, uuid4(), offer, 2)["order_id"]
+            begin(store, key, "success")
+            begin(store, key, "success")
+            with self.assertRaises(InvalidCheckout):
+                begin(store, key, "decline")
+
+            def message(kind):
+                return self.db.execute("SELECT envelope FROM outbox WHERE envelope->>'event_type'=%s",
+                                       (kind,)).fetchone()[0]
+
+            pending = message("PaymentPending")
+            advance(store, pending, payments, Mock())
+            advance(store, pending, payments, Mock())
+            paid = message("PaymentSucceeded")
+            result = {"event_type": "GenerationFailed", "payload": {
+                "stream_id": str(key), "cause": paid["event_id"]}}
+            finish(store, result)
+            reverse = message("CompensationRequested")
+            advance(store, reverse, payments, Mock())
+            advance(store, reverse, payments, Mock())
+            finish(store, result | {"event_type": "TicketsGenerated"})
+            self.assertEqual(payments.request.call_count, 2)
+            self.assertEqual(label(replay(key, store.load(key)).state), "Refunded")
+            self.assertEqual(self.db.execute("SELECT available FROM inventory").fetchone(), (2,))
+            self.assertFalse(self.db.execute(
+                "SELECT 1 FROM booking_events WHERE kind='TicketIssued'").fetchone())
+
+    def test_expired_hold_cannot_start_payment(self):
+        with transaction(self.db) as store:
+            key = reserve(store, PostgresInventory(self.db), uuid4(),
+                          Offer(uuid4(), uuid4(), 1, 100), 1)["order_id"]
+        self.owner.execute("UPDATE seat_holds SET expires_at=now()-interval '1 second' "
+                           "WHERE order_id=%s", (key,))
+        with transaction(self.db) as store, self.assertRaises(InvalidCheckout):
+            begin(store, key, "success")
+        self.assertEqual(sweep(self.db), 1)
+        with transaction(self.db) as store:
+            self.assertEqual(label(replay(key, store.load(key)).state), "Expired")
+
+    def test_payment_idempotency_and_reversal_fence(self):
+        from services.payment.bootstrap.migrate import migrate as migrate_payment
+        from services.payment.adapters.ledger import PostgresLedger, Conflict
+        from services.payment.domain.attempt import Attempt
+        password = secrets.token_hex(24)
+        self.owner.execute("CREATE DATABASE payment_test")
+        params = self.app | {"dbname": "payment_test", "user": "postgres",
+                             "password": self.owner_password}
+        with psycopg.connect(**params) as db:
+            migrate_payment(db, password)
+        ledger, provider = PostgresLedger(), Mock()
+        provider.charge.return_value = "paid"
+        charge = Attempt(self.key, 100, "success")
+        with patch.dict(os.environ, PGHOST=self.app["host"], PGPORT=str(self.app["port"]),
+                        PGDATABASE="payment_test", PGUSER="payment_app", PGPASSWORD=password):
+            for _ in range(2):
+                self.assertEqual(ledger.settle(charge, provider, False), "paid")
+            with self.assertRaises(Conflict):
+                ledger.settle(Attempt(self.key, 200, "success"), provider, False)
+            for reverse in (True, True, False):
+                self.assertEqual(ledger.settle(charge, provider, reverse), "refunded")
+            late = Attempt(uuid4(), 100, "success")
+            self.assertEqual(ledger.settle(late, provider, True), "void")
+            self.assertEqual(ledger.settle(late, provider, False), "void")
+            provider.charge.assert_called_once()
