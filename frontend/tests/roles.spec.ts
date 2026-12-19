@@ -41,6 +41,9 @@ test("organizer onboarding through ticket check-in", async ({
   async function login(who: string, mobile = false) {
     const page = await browser.newPage({
       baseURL,
+      ...(who === "buyer" && process.env.RECORD_DEMO
+        ? { recordVideo: { dir: "../.venv/video", size: { width: 1260, height: 864 } } }
+        : {}),
       viewport: { width: mobile ? 390 : 1400, height: 960 },
       permissions: ["clipboard-read", "clipboard-write"],
     });
@@ -107,17 +110,21 @@ test("organizer onboarding through ticket check-in", async ({
     await shot(admin, "admin");
     const buyer = await login("buyer");
     await buyer.getByLabel("Search events").fill(tag);
+    if (process.env.RECORD_DEMO) await buyer.waitForTimeout(1500);
     await buyer.getByText(event, { exact: true }).click();
     await buyer.getByText("Get tickets").click();
     await buyer.getByLabel("More tickets").click();
     await shot(buyer, "reserve");
+    if (process.env.RECORD_DEMO) await buyer.waitForTimeout(1600);
     await buyer.getByText("Reserve for 10 minutes").click();
     await expect(buyer.getByText(/Time left/)).toBeVisible();
+    if (process.env.RECORD_DEMO) await buyer.waitForTimeout(1800);
     await buyer.getByText("Pay 360 MAD").click();
     await expect(buyer.getByText("Your tickets")).toBeVisible({
       timeout: 20000,
     });
     await expect(buyer.locator(".pass")).toHaveCount(2);
+    if (process.env.RECORD_DEMO) await buyer.waitForTimeout(2400);
     const [pdf] = await Promise.all([
       buyer.waitForEvent("download"),
       buyer.getByText("PDF", { exact: true }).first().click(),
@@ -126,8 +133,14 @@ test("organizer onboarding through ticket check-in", async ({
     const png = await buyer.locator(".pass>svg").first().screenshot();
     await buyer.locator("header .worklink").click();
     await buyer.reload();
-    await expect(buyer.getByText(event)).toBeVisible();
+    await expect(buyer.getByRole("heading", {name: event, exact: true})).toBeVisible();
     await shot(buyer, "wallet");
+    if (process.env.RECORD_DEMO) {
+      await buyer.waitForTimeout(1800);
+      const video = buyer.video()!;
+      await buyer.close();
+      await video.saveAs("../docs/booking-demo.webm");
+    }
     await manager.goto("/dashboard");
     await expect(manager.getByText(/2 sold/)).toBeVisible();
     await shot(manager, "organizer");

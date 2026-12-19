@@ -36,6 +36,7 @@ services:
     environment:
       OTEL_EXPORTER_OTLP_ENDPOINT: http://collector:4318
       OPS_INTERNAL_KEY: ${OPS_INTERNAL_KEY:?Run python scripts/local.py config}
+      REDIS_URL: redis://redis:6379/0
       AUTH_URL: http://auth:9999
       AUTH_ISSUER: http://auth:9999
       AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:?Run python scripts/local.py up}
@@ -48,6 +49,8 @@ services:
     command: ["gateway.main:app"]
     ports: ["127.0.0.1:${GATEWAY_PORT:-8000}:8000"]
     depends_on:
+      redis:
+        condition: service_healthy
       registry-migrate:
         condition: service_completed_successfully
       booking:
@@ -366,16 +369,21 @@ services:
     image: jaegertracing/all-in-one:1.62.0
     environment:
       COLLECTOR_OTLP_ENABLED: "true"
-    ports: ["127.0.0.1:16686:16686"]
+    ports: ["127.0.0.1:${JAEGER_PORT:-16686}:16686"]
   prometheus:
     image: prom/prometheus:v2.54.1
-    volumes: ["./deploy/local/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
-    ports: ["127.0.0.1:9090:9090"]
+    volumes:
+      - ./deploy/local/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./deploy/local/rules.yml:/etc/prometheus/rules.yml:ro
+    ports: ["127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"]
   grafana:
     image: grafana/grafana:11.3.1
     environment:
       GF_SECURITY_ADMIN_PASSWORD: ${GF_SECURITY_ADMIN_PASSWORD:?Missing Grafana password}
-    volumes: ["./deploy/local/datasources.yml:/etc/grafana/provisioning/datasources/local.yml:ro"]
+    volumes:
+      - ./deploy/local/datasources.yml:/etc/grafana/provisioning/datasources/local.yml:ro
+      - ./deploy/local/provider.yml:/etc/grafana/provisioning/dashboards/local.yml:ro
+      - ./deploy/local/dashboard.json:/var/lib/grafana/dashboards/eventhub.json:ro
     ports: ["127.0.0.1:${GRAFANA_PORT:-13000}:3000"]
 volumes:
   ticket-files:

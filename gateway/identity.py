@@ -4,7 +4,8 @@ from uuid import UUID, uuid4
 
 import jwt
 import psycopg
-from fastapi import APIRouter, Depends, HTTPException
+from .limits import limit
+from fastapi import Request, APIRouter, Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
@@ -44,7 +45,7 @@ def verify(token: str):
     raise HTTPException(401, "Invalid access token", headers={"WWW-Authenticate": "Bearer"})
 
 
-async def current(auth: HTTPAuthorizationCredentials | None = Depends(bearer)):
+async def current(request: Request, auth: HTTPAuthorizationCredentials | None = Depends(bearer)):
     if not auth:
         raise HTTPException(401, "Sign in required", headers={"WWW-Authenticate": "Bearer"})
     subject, role, tenant = verify(auth.credentials)
@@ -57,6 +58,10 @@ async def current(auth: HTTPAuthorizationCredentials | None = Depends(bearer)):
         record = await run_in_threadpool(registry.lookup, subject, tenant, role)
         if not record:
             raise HTTPException(403, "No active membership")
+        request.state.tenant = tenant
+        await limit(tenant, "organizer", 600)
+        if request.method != "GET":
+            await limit(tenant, "writes", 5000, 86400)
         yield Principal(subject, role, tenant, record)
 
 

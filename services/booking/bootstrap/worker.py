@@ -4,6 +4,8 @@ from uuid import UUID
 
 from opentelemetry import propagate, trace
 import psycopg
+from prometheus_client import Counter, Gauge, start_http_server
+from ..application.resilience import CircuitBreaker, PendingFallback, Deferred, backoff
 
 from libs.platform_common.broker import connection, setup, send
 from libs.platform_common.telemetry import make_tracer
@@ -16,19 +18,39 @@ from ..adapters.payments import Payments
 tracer = make_tracer("booking-saga").get_tracer("saga")
 
 
+circuit = Gauge("payment_circuit_state", "0 closed, 1 open, 2 half-open")
+deferred = Counter("payment_deferred", "Durable retries scheduled")
+
+
+def observe(state):
+    circuit.set({"closed": 0, "open": 1, "half_open": 2}[state])
+    print(json.dumps({"payment_circuit": state}), flush=True)
+
+
+payments = PendingFallback(CircuitBreaker(Payments(), observe))
+
+
 def dispatch(db, channel, tenant):
     with tenant_scope(tenant), transaction(db) as store:
         recover(store)
         row = db.execute("""
-            SELECT event_id,envelope,headers FROM outbox WHERE published_at IS NULL
+            SELECT event_id,envelope,headers,attempts FROM outbox WHERE published_at IS NULL
+            AND (retry_at IS NULL OR retry_at<=now())
             AND envelope->>'event_type' IN ('PaymentPending','PaymentSucceeded','CompensationRequested')
             ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED
         """).fetchone()
         if not row:
             return False
-        key, message, headers = row
+        key, message, headers, attempts = row
         with tracer.start_as_current_span(message["event_type"], context=propagate.extract(headers)):
-            advance(store, message, Payments(), lambda m: send(channel, m))
+            try:
+                advance(store, message, payments, lambda m: send(channel, m))
+            except Deferred:
+                db.execute("""UPDATE outbox SET attempts=attempts+1,
+                           retry_at=now()+%s*interval '1 second' WHERE event_id=%s""",
+                           (backoff(attempts), key))
+                deferred.inc()
+                return True
             db.execute("UPDATE outbox SET published_at=now() WHERE event_id=%s", (key,))
         return True
 
@@ -54,6 +76,7 @@ def work(db, channel):
 
 
 if __name__ == "__main__":
+    start_http_server(9100)
     while True:
         try:
             with connection() as broker, psycopg.connect(autocommit=True) as db:

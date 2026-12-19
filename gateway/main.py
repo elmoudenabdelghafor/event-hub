@@ -1,7 +1,8 @@
 import os
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Query
+from .limits import limit
+from fastapi import Request, APIRouter, Depends, HTTPException, Query
 from typing import Annotated
 from uuid import UUID
 from contracts.catalog import Action, Details, Event, Listing, Search, Ticket
@@ -111,7 +112,16 @@ app.include_router(moderator)
 
 
 @app.post("/api/holds", status_code=201, response_model=HoldReceipt)
-async def hold(data: HoldRequest, user: identity.Principal = Depends(identity.require("attendee"))):
+async def hold(request: Request, data: HoldRequest, user: identity.Principal = Depends(identity.require("attendee"))):
+    await limit(user.subject, "buyer", 180)
+    if os.getenv("REDIS_URL"):
+        event = await public_detail(data.event_id)
+        if isinstance(event, JSONResponse):
+            return event
+        tenant = UUID(event["tenant_id"])
+        request.state.tenant = tenant
+        await limit(tenant, "holds", 300)
+        await limit(tenant, "seats", 10000, 86400, data.quantity)
     with app.state.tracer.start_as_current_span("POST booking /holds", kind=SpanKind.CLIENT):
         headers = {"X-Attendee-Id": str(user.subject),
                    "X-Booking-Key": os.environ["BOOKING_INTERNAL_KEY"]}

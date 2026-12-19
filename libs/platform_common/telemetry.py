@@ -1,4 +1,9 @@
 import json
+import time
+import hashlib
+import psycopg
+from prometheus_client import CollectorRegistry, Histogram, Counter, generate_latest, CONTENT_TYPE_LATEST
+from fastapi import Response
 import os
 
 from fastapi import FastAPI, Request
@@ -26,13 +31,33 @@ def create_api(service: str, *, lifespan=None) -> FastAPI:
     tracer = provider.get_tracer(service)
     app.state.tracer = tracer
 
+    registry = CollectorRegistry()
+    labels = ["service", "route", "method", "tenant", "status"]
+    calls = Counter("eventhub_http_requests", "HTTP requests", labels, registry=registry)
+    durations = Histogram("eventhub_http_duration_seconds", "HTTP latency", labels, registry=registry)
+
+    @app.get("/metrics", include_in_schema=False)
+    def metrics():
+        return Response(generate_latest(registry), headers={"Content-Type": CONTENT_TYPE_LATEST})
+
+    @app.get("/ready")
+    def ready():
+        if os.getenv("PGHOST"):
+            try:
+                with psycopg.connect(connect_timeout=2) as db:
+                    db.execute("SELECT 1")
+            except psycopg.Error:
+                return Response(status_code=503)
+        return {"service": service, "status": "ready"}
+
     @app.get("/health")
     async def health():
         return {"service": service, "status": "ok"}
 
     @app.middleware("http")
     async def observe(request: Request, call_next):
-        if request.url.path == "/health":
+        started = time.monotonic()
+        if request.url.path in ("/health", "/ready", "/metrics"):
             return await call_next(request)
         with tracer.start_as_current_span(
             request.method, context=propagate.extract(request.headers),
@@ -47,6 +72,14 @@ def create_api(service: str, *, lifespan=None) -> FastAPI:
                 return response
             finally:
                 route = getattr(request.scope.get("route"), "path", "unknown")
+                scope = getattr(request.state, "tenant", None)
+                if not scope and service != "gateway":
+                    scope = request.headers.get("X-Tenant-Id")
+                bucket = hashlib.sha256(str(scope).encode()).hexdigest()[0] if scope else "unscoped"
+                method = request.method if request.method in ("GET", "POST", "PUT", "DELETE") else "OTHER"
+                values = (service, route, method, bucket, status)
+                calls.labels(*values).inc()
+                durations.labels(*values).observe(time.monotonic() - started)
                 span.update_name(f"{request.method} {route}")
                 span.set_attribute("http.response.status_code", status)
                 if status >= 500:

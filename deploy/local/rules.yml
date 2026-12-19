@@ -1,0 +1,10 @@
+groups:
+  - name: eventhub
+    interval: 10s
+    rules:
+      - record: eventhub:requests_per_second
+        expr: sum by (service) (rate(eventhub_http_requests_total[5m]))
+      - record: eventhub:errors_per_second
+        expr: sum by (service) (rate(eventhub_http_requests_total{status=~"5.."}[5m])) or 0 * eventhub:requests_per_second
+      - record: eventhub:latency_p95_seconds
+        expr: histogram_quantile(0.95, sum by (service,le) (rate(eventhub_http_duration_seconds_bucket[5m])))

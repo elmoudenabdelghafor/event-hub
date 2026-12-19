@@ -43,6 +43,7 @@ def compose(*args):
 
 
 def smoke():
+    jaeger = compose("port", "jaeger", "16686")
     address = compose("port", "gateway", "8000")
     with urlopen(f"http://{address}/api/events", timeout=6) as response:
         trace_id = response.headers["X-Trace-Id"]
@@ -52,14 +53,14 @@ def smoke():
     deadline = time.monotonic() + 60
     while time.monotonic() < deadline:
         try:
-            with urlopen(f"http://127.0.0.1:16686/api/traces/{trace_id}", timeout=3) as r:
+            with urlopen(f"http://{jaeger}/api/traces/{trace_id}", timeout=3) as r:
                 for trace in json.load(r)["data"] or []:
                     names = {p["serviceName"] for p in trace["processes"].values()}
                     if {"gateway", "catalog"} <= names:
                         for service in ("gateway", "catalog"):
                             if trace_id not in compose("logs", "--tail", "100", service):
                                 raise RuntimeError(f"Missing trace in {service} logs")
-                        print(f"Verified http://127.0.0.1:16686/trace/{trace_id}")
+                        print(f"Verified http://{jaeger}/trace/{trace_id}")
                         return
         except URLError:
             pass

@@ -11,6 +11,7 @@ GROUPS = {
     "unit": ("tests", "test_common.py"),
     "catalog": ("tests", "test_catalog.py"),
     "booking": ("tests", "test_booking.py"),
+    "operations": ("tests", "test_operations.py"),
     "checkout": ("tests", "test_checkout.py"),
     "identity": ("tests", "test_identity.py"),
     "architecture": ("tests", "test_architecture.py"),

@@ -3,6 +3,7 @@ import httpx
 from opentelemetry.propagate import inject
 
 from libs.platform_common.tenant import tenant_id
+from ..application.resilience import Unreachable
 from ..application.checkout import AmbiguousPayment
 
 
@@ -19,5 +20,7 @@ class Payments:
                                                          "refund_minor": getattr(order.phase, "refund_minor", None)})
             response.raise_for_status()
             return response.json()["status"]
+        except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
+            raise Unreachable from exc
         except (httpx.HTTPError, ValueError, KeyError) as exc:
             raise AmbiguousPayment from exc

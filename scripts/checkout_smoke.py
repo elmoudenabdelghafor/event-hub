@@ -41,7 +41,7 @@ def run():
         return request("POST", "auth/login", data=credentials)["access_token"]
 
     def settle(path, token, expected):
-        for _ in range(80):
+        for _ in range(160):
             receipt = request("GET", path, token)
             if receipt["status"] in ("TicketsIssued", "Failed", "Refunded", "Expired"):
                 if receipt["status"] != expected:
@@ -70,10 +70,34 @@ def run():
         }, 201)
         event = draft["id"]
         request("POST", f"tenant/events/{event}/tickets", manager,
-                {"name": "General", "price_minor": 5000, "capacity": 5}, 201)
+                {"name": "General", "price_minor": 5000, "capacity": 100 if os.getenv("LOAD_FIXTURE") else 5}, 201)
         request("POST", f"moderation/tenants/{company['tenant_id']}/events/{event}/approve", platform)
         found = request("GET", f"events?q={tag}", trace=True)["events"][0]
         hold = {"event_id": event, "ticket_type_id": found["tickets"][0]["id"], "quantity": 2}
+        if os.getenv("LOAD_FIXTURE"):
+            import json
+            print(json.dumps(dict(token=buyer, hold=hold | {"quantity": 1})), flush=True)
+            input()
+            return
+        if os.getenv("OUTAGE_DEMO"):
+            order = request("POST", "holds", buyer, hold, 201)
+            path = f"orders/{order['order_id']}"
+            request("POST", path + "/pay", buyer, {"mode": "success"}, 202)
+            wait = time.monotonic() + 45
+            while time.monotonic() < wait:
+                metrics = client.get("http://booking-saga:9100/metrics").text
+                if "payment_circuit_state 1.0" in metrics:
+                    assert request("GET", path, buyer)["status"] == "PaymentPending"
+                    print("OPEN PaymentPending", flush=True)
+                    break
+                time.sleep(0.5)
+            else:
+                raise RuntimeError("Circuit did not open")
+            receipt = settle(path, buyer, "TicketsIssued")
+            assert len(receipt["tickets"]) == 2
+            assert "payment_circuit_state 0.0" in client.get("http://booking-saga:9100/metrics").text
+            print("CLOSED TicketsIssued", flush=True)
+            return
         for mode, expected in [("decline", "Failed"), ("5xx", "Failed"),
                                ("timeout", "Refunded"), ("success", "TicketsIssued")]:
             tracing = mode == "success"
