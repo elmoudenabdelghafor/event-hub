@@ -72,3 +72,12 @@ All 48 backend tests passed including 16 integration tests. The new database tes
 ## Requirements mapping
 
 The supplied checklist references FR1–FR11 without their definitions. Add one row per official requirement when the wording is available. Record its ADR, code path, test and result. For each measurable quality requirement include the target, workload, observed value and evidence location.
+
+
+## Steps 12 through 14
+
+The local run passed 52 tests including 18 integration tests, Ruff, all four import contracts and the TypeScript/Vite production build. PostgreSQL tests covered duplicate delivery, reminder suppression, a mocked fourth-attempt dead-letter publish, tenant isolation, ten orders cancelled twice and projection replay. The Resend request was mocked. Email and SMS used local simulation in Docker.
+
+The checkout demonstration verified all three policies on previously placed orders, a stale quote rejection, duplicate cancellation, full organizer refunds for three active orders, release of one unpaid reservation and rejection of a previously valid QR code. The dashboard showed 75 MAD retained after partial and zero-refund attendee cancellations. The local Jaeger trace ID was e31147d7d68fca8221203748ce4ea127.
+
+Reporting replay produced identical before and after SHA-256 values of 82a3398893b438420e359c69588b9d0ee8a8b93a22c579c68965370cff24fde8. Subsequent activity changes the value. See [operations](operations.md) for the sequence, schemas and verification commands.

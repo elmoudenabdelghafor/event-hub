@@ -28,7 +28,7 @@ def begin(store, key, mode):
     stream, expired, _ = locked(store, key)
     if getattr(stream.state.phase, "mode", None) == mode:
         return stream
-    if expired or stream.state.expired or not isinstance(stream.state.phase, Held):
+    if stream.state.cancellation or expired or stream.state.expired or not isinstance(stream.state.phase, Held):
         raise InvalidCheckout
     store.db.execute("""
         UPDATE seat_holds SET checkout=true, issuance_deadline=expires_at
@@ -65,17 +65,7 @@ def advance(store, message, payments, publish):
         commit(store, key, stream.version, event)
     elif isinstance(order.phase, Reversing) and kind == "CompensationRequested":
         event = reverse(order, payments)
-        row = store.db.execute("""
-            UPDATE seat_holds SET released_at=now(), issuance_deadline=NULL
-            WHERE tenant_id=%s AND order_id=%s AND released_at IS NULL
-            RETURNING quantity,ticket_type_id
-        """, (tenant_id(), key)).fetchone()
-        if not row:
-            raise InvalidCheckout
-        store.db.execute("""
-            UPDATE inventory SET available=available+%s
-            WHERE tenant_id=%s AND ticket_type_id=%s
-        """, (row[0], tenant_id(), row[1]))
+        release(store, key)
         commit(store, key, stream.version, event)
     elif isinstance(order.phase, Paid) and kind == "PaymentSucceeded":
         if overdue:
@@ -113,3 +103,17 @@ def recover(store):
         stream, _, overdue = locked(store, key)
         if overdue and isinstance(stream.state.phase, (Pending, Paid)):
             compensate(store, stream, "checkout deadline elapsed")
+
+
+def release(store, key):
+    row = store.db.execute("""
+        UPDATE seat_holds SET released_at=now(), issuance_deadline=NULL
+        WHERE tenant_id=%s AND order_id=%s AND released_at IS NULL
+        RETURNING quantity,ticket_type_id
+    """, (tenant_id(), key)).fetchone()
+    if not row:
+        raise InvalidCheckout
+    store.db.execute("""
+        UPDATE inventory SET available=available+%s
+        WHERE tenant_id=%s AND ticket_type_id=%s
+    """, (row[0], tenant_id(), row[1]))

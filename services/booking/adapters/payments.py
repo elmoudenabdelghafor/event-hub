@@ -15,7 +15,8 @@ class Payments:
             response = httpx.post(f"http://payment:8000/payments/{order.id}/{operation}",
                                   headers=headers, timeout=1 if operation == "charge" else 5,
                                   trust_env=False, json={"amount_minor": order.total_minor,
-                                                         "mode": order.phase.mode})
+                                                         "mode": order.phase.mode,
+                                                         "refund_minor": getattr(order.phase, "refund_minor", None)})
             response.raise_for_status()
             return response.json()["status"]
         except (httpx.HTTPError, ValueError, KeyError) as exc:

@@ -1,6 +1,6 @@
 PYTHON ?= python
-.PHONY: up down smoke seed identity checkout
-up down smoke seed identity checkout:
+.PHONY: up down smoke seed identity checkout replay
+up down smoke seed identity checkout replay:
 	$(PYTHON) scripts/local.py $@
 
 .PHONY: lint test integration test-report

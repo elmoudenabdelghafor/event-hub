@@ -37,6 +37,8 @@ type Order = {
   expires_at: string;
   status: string;
   reason?: string;
+  refund_policy: string;
+  refund_minor?: number;
   tickets: { id: string; code: string; used: boolean }[];
 };
 const pending = ["PaymentPending", "Paid", "Compensating"];
@@ -161,6 +163,23 @@ export function Checkout({ id }: { id: string }) {
 export function Wallet() {
   const { email } = useAccount();
   const query = useData<Order[]>("orders");
+  const inbox =
+    useData<
+      {
+        order_id: string;
+        kind: string;
+        channel: string;
+        body: string;
+        state: string;
+      }[]
+    >("notifications");
+  useEffect(() => {
+    const timer = setInterval(() => {
+      query.refetch();
+      inbox.refetch();
+    }, 10000);
+    return () => clearInterval(timer);
+  }, [query.refetch, inbox.refetch]);
   const [tab, select] = useState("All");
   const [now, tick] = useState(Date.now());
   useEffect(() => {
@@ -182,6 +201,26 @@ export function Wallet() {
           Find events
         </Link>
       </Title>
+      {inbox.isError && <Notice text="Notifications unavailable." />}
+      {!!inbox.data?.length && (
+        <details className="panel">
+          <summary>Recent messages ({inbox.data.length})</summary>
+          {inbox.data.map((m) => (
+            <Link
+              className="row"
+              key={m.order_id + m.kind + m.channel}
+              to={"/orders/" + m.order_id}
+            >
+              <div>
+                <small>
+                  {m.channel} / {m.state}
+                </small>
+                <p>{m.body}</p>
+              </div>
+            </Link>
+          ))}
+        </details>
+      )}
       <div className="chips">
         {["All", "Tickets", "Reservations"].map((label) => (
           <button
@@ -238,7 +277,11 @@ export function OrderPage({ id }: { id: string }) {
     queryFn: () => call<Order>("orders/" + id),
     staleTime: 0,
     refetchInterval: (q) =>
-      pending.includes(q.state.data?.status || "") ? 1200 : false,
+      pending.includes(q.state.data?.status || "")
+        ? 1200
+        : q.state.data?.status === "TicketsIssued"
+          ? 10000
+          : false,
     retry: false,
   });
   const row = result.data;
@@ -258,6 +301,34 @@ export function OrderPage({ id }: { id: string }) {
     Math.ceil((Date.parse(row.expires_at) - now) / 1000),
   );
   const held = row.status === "SeatsHeld";
+  const refund =
+    row.refund_policy === "full"
+      ? row.total_minor
+      : row.refund_policy === "partial"
+        ? Math.ceil(row.total_minor / 2)
+        : 0;
+  const terms = held
+    ? "Release these seats?"
+    : "Cancel all tickets? " +
+      (refund ? "Refund of " + money(refund) : "No refund") +
+      ". This cannot be undone.";
+  async function cancel() {
+    if (!confirm(terms)) return;
+    loading(true);
+    say("");
+    try {
+      await call(
+        "orders/" + id + "/cancel?expected=" + row!.refund_policy,
+        "POST",
+      );
+      await refresh();
+    } catch (e) {
+      say(message(e));
+      await result.refetch();
+    } finally {
+      loading(false);
+    }
+  }
   async function pay() {
     loading(true);
     say("");
@@ -341,9 +412,18 @@ export function OrderPage({ id }: { id: string }) {
             <p>
               {row.reason || "The hold has ended. Reserve again to continue."}
             </p>
-            <Link className="primary" to={"/checkout/" + row.event_id}>
-              Reserve again
-            </Link>
+            {row.refund_minor !== undefined && (
+              <p>
+                {row.refund_minor
+                  ? "Refunded " + money(row.refund_minor)
+                  : "No refund"}
+              </p>
+            )}
+            {row.reason !== "Event cancelled" && (
+              <Link className="primary" to={"/checkout/" + row.event_id}>
+                Reserve again
+              </Link>
+            )}
           </>
         ) : null}
         {row.tickets.map((t, i) => (
@@ -382,6 +462,15 @@ export function OrderPage({ id }: { id: string }) {
             </div>
           </div>
         ))}
+        {((held && left > 0) ||
+          (row.status === "TicketsIssued" &&
+            !row.tickets.some((t) => t.used) &&
+            event &&
+            Date.parse(event.starts_at) > Date.now())) && (
+          <button className="quiet" disabled={busy} onClick={cancel}>
+            {held ? "Release reservation" : "Cancel order"}
+          </button>
+        )}
         <Notice text={notice} />
       </section>
     </div>

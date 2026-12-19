@@ -19,6 +19,18 @@
             ],
             "title": "Mode",
             "type": "string"
+          },
+          "refund_minor": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Refund Minor"
           }
         },
         "required": [

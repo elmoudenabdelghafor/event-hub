@@ -18,6 +18,9 @@ def migrate(db, password):
                 PRIMARY KEY (tenant_id,order_id)
             );
             ALTER TABLE payments ENABLE ROW LEVEL SECURITY;
+            ALTER TABLE payments ADD COLUMN IF NOT EXISTS refund_minor bigint
+                CHECK(refund_minor BETWEEN 0 AND amount);
+            GRANT UPDATE(refund_minor) ON payments TO payment_app;
             ALTER TABLE payments FORCE ROW LEVEL SECURITY;
             DROP POLICY IF EXISTS payment_scope ON payments;
             CREATE POLICY payment_scope ON payments TO payment_app

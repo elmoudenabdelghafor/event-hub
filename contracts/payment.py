@@ -9,6 +9,7 @@ class PayRequest(BaseModel):
 
 class Charge(PayRequest):
     amount_minor: int = Field(strict=True, ge=0)
+    refund_minor: int | None = Field(default=None, strict=True, ge=0)
 
 
 class Scan(BaseModel):

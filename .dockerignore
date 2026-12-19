@@ -18,6 +18,10 @@
 !services/payment/
 !services/payment/**/*.py
 !services/payment/**/*.sql
+!services/notification/
+!services/notification/**/*.py
+!services/reporting/
+!services/reporting/**/*.py
 !functions/
 !functions/**/*.py
 **/__pycache__

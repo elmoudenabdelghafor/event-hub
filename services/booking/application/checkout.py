@@ -26,4 +26,10 @@ def reverse(order, payments: PaymentPort):
     status = payments.request(order, "reverse")
     if status not in ("void", "refunded"):
         raise AmbiguousPayment
-    return SeatsReleased(status == "refunded")
+    amount = order.phase.refund_minor
+    cancelled = amount is not None
+    if amount is None:
+        amount = order.total_minor
+    if status == "void":
+        amount = 0
+    return SeatsReleased(status == "refunded" and amount > 0, amount, cancelled)

@@ -10,6 +10,7 @@ from libs.platform_common.telemetry import make_tracer
 from libs.platform_common.tenant import tenant_scope
 from ..adapters.checkout import advance, finish, recover
 from ..adapters.postgres import transaction
+from ..adapters.operations import relay, prepare
 from ..adapters.payments import Payments
 
 tracer = make_tracer("booking-saga").get_tracer("saga")
@@ -58,8 +59,9 @@ if __name__ == "__main__":
             with connection() as broker, psycopg.connect(autocommit=True) as db:
                 channel = broker.channel()
                 setup(channel)
+                prepare(channel)
                 while True:
-                    if not work(db, channel):
+                    if not (work(db, channel) | relay(db, channel)):
                         broker.sleep(0.3)
         except Exception as exc:
             print(json.dumps({"worker_error": type(exc).__name__}), flush=True)

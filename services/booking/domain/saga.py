@@ -15,11 +15,14 @@ class PaymentSucceeded:
 @dataclass(frozen=True)
 class CompensationRequested:
     reason: str
+    refund_minor: int | None = None
 
 
 @dataclass(frozen=True)
 class SeatsReleased:
     refunded: bool
+    refund_minor: int = 0
+    cancelled: bool = False
 
 
 @dataclass(frozen=True)
@@ -56,7 +59,7 @@ class Pending(State):
         if isinstance(event, PaymentSucceeded):
             return Paid(self.mode)
         if isinstance(event, CompensationRequested):
-            return Reversing(self.mode, event.reason)
+            return Reversing(self.mode, event.reason, event.refund_minor)
         return super().advance(event)
 
 
@@ -68,7 +71,7 @@ class Paid(State):
         if isinstance(event, TicketsIssued):
             return Issued(self.mode)
         if isinstance(event, CompensationRequested):
-            return Reversing(self.mode, event.reason)
+            return Reversing(self.mode, event.reason, event.refund_minor)
         return super().advance(event)
 
 
@@ -76,10 +79,11 @@ class Paid(State):
 class Reversing(State):
     mode: str
     reason: str
+    refund_minor: int | None = None
 
     def advance(self, event):
         if isinstance(event, SeatsReleased):
-            return Failed(self.mode, self.reason, event.refunded)
+            return Failed(self.mode, self.reason, event.refunded, event.refund_minor, event.cancelled)
         return super().advance(event)
 
 
@@ -88,11 +92,18 @@ class Failed(State):
     mode: str
     reason: str
     refunded: bool
+    refund_minor: int = 0
+    cancelled: bool = False
 
 
 @dataclass(frozen=True)
 class Issued(State):
     mode: str
+
+    def advance(self, event):
+        if isinstance(event, CompensationRequested) and event.refund_minor is not None:
+            return Reversing(self.mode, event.reason, event.refund_minor)
+        return super().advance(event)
 
 
 def label(order):
@@ -101,6 +112,8 @@ def label(order):
     if order.cancellation:
         return "Cancelled"
     if isinstance(order.phase, Failed):
+        if order.phase.cancelled and not order.phase.refunded:
+            return "Cancelled"
         return "Refunded" if order.phase.refunded else "Failed"
     return {Created: "Created", Held: "SeatsHeld", Pending: "PaymentPending",
             Paid: "Paid", Reversing: "Compensating", Issued: "TicketsIssued"}[type(order.phase)]

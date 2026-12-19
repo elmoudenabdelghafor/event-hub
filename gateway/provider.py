@@ -57,6 +57,14 @@ def login(credentials: Credentials):
     return {key: result[key] for key in ("access_token", "token_type", "expires_in")}
 
 
+def email(subject: UUID):
+    token = jwt.encode({"role": "service_role", "exp": int(time.time()) + 60},
+                       secret(), algorithm="HS256")
+    response = httpx.get(os.environ["AUTH_URL"] + f"/admin/users/{subject}",
+                         headers={"Authorization": f"Bearer {token}"}, timeout=5, trust_env=False)
+    return response.raise_for_status().json()["email"]
+
+
 def directory():
     token = jwt.encode({"role": "service_role", "exp": int(time.time()) + 60},
                        secret(), algorithm="HS256")

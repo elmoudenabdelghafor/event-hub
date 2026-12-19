@@ -34,7 +34,14 @@ Open [Dashboard](http://localhost:5173/dashboard) after signing in. Each role se
 - **Entry desk** — On Check-in, choose an image containing one QR code, allow the browser camera on localhost or HTTPS, or paste the copied code. Confirm admission once. A second attempt is rejected. Scanning an image expects PNG/JPEG, not the whole PDF.
 - **Platform administrator** — Use the bootstrap command below to create a local operator. Onboard organizations, filter event reviews by company, approve drafts that have tickets, suspend or remove listings, and block or unblock other accounts.
 
-The organizer figures are current issued ticket counts, check-ins and gross ticket prices queried directly from Booking. They exclude fees and refund adjustments. Cancellations do not yet refund issued tickets. Notification settings are stored for the upcoming notification service.
+Reporting updates organizer totals asynchronously. Net revenue includes the retained portion of cancelled purchases, before platform fees. Remaining capacity subtracts reservations and sales. A cancelled event has zero available seats.
+
+### Notifications, cancellation and replay
+
+- Open My tickets and expand Recent messages. Local email and SMS appear as simulated deliveries. A reminder is scheduled 24 hours before the event for orders placed before that cutoff. For optional live email, configure RESEND_API_KEY and EMAIL_FROM with a verified sender and recreate Notification. Leave both unset for local demos and tests.
+- Open a reservation to release it. Open an unused confirmed order before the event starts to review and confirm cancellation. Organizer Settings controls full, 50% or zero refunds. Cancelling the entire event fully refunds active paid orders, including checked-in tickets.
+- Run `python scripts/local.py replay` or `make replay` to rebuild Reporting. Compare the two printed SHA-256 hashes. The command rolls back a mismatch and preserves the event journal.
+- See [operations and cancellation](docs/operations.md) for delivery retries, schemas, replay boundaries and the process diagram.
 
 To repeat the complete browser scenario, set `TEST_WORKSPACES=1` in the frontend terminal and run `npm test -- roles.spec.ts` with the local stack running. This test creates local synthetic accounts, an organization, a listing, orders and ticket artifacts. It removes the temporary platform operator and cancels the test event on success. Other test records remain.
 
@@ -118,7 +125,7 @@ Run `python -m unittest tests.integration.test_booking_store.BookingStoreTests.t
 
 ## Payment, tickets and check-in
 
-After `python scripts/local.py up`, run `python scripts/local.py checkout` or `make checkout` for an automated local demonstration. It provisions synthetic accounts and a two-seat event, checks all four simulation modes, downloads a PDF, races two scans and prints a Jaeger trace link. It deletes the test auth accounts and cancels the event. The synthetic tenant, membership, history and artifacts remain in local storage. No real money moves.
+After `python scripts/local.py up`, run `python scripts/local.py checkout` or `make checkout` for an automated local demonstration. It provisions synthetic accounts and a five-seat event, checks all four simulation modes, downloads a PDF, races two scans, changes refund policies, verifies bulk cancellation and sales projections, and prints a Jaeger trace link. It deletes the test auth accounts and cancels the event. The synthetic tenant, membership, history and artifacts remain in local storage. No real money moves.
 
 To try it manually in [Swagger](http://localhost:8000/docs), use the order ID from your hold.
 

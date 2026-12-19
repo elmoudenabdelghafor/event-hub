@@ -23,10 +23,13 @@ def payment(order: UUID, operation: Literal["charge", "reverse"], body: Charge,
         raise HTTPException(403, "Service credential required")
     if idempotency_key != order:
         raise HTTPException(409, "Invalid payment key")
+    if body.refund_minor is not None and (operation != "reverse" or body.refund_minor > body.amount_minor):
+        raise HTTPException(422, "Invalid refund amount")
     try:
         with tenant_scope(x_tenant_id):
             status = process(PostgresLedger(), Simulator(),
-                             Attempt(order, body.amount_minor, body.mode), operation == "reverse")
+                             Attempt(order, body.amount_minor, body.mode, body.refund_minor),
+                             operation == "reverse")
     except Conflict as exc:
         raise HTTPException(409, "Payment key already used") from exc
     if status == "error":

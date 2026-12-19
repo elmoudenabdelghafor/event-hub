@@ -30,9 +30,9 @@ Use the [assessment](checklist.txt) for individual acceptance items. Steps are o
 
 ## Week 4 · Operations and recovery
 
-12. **Notifications (WP6).** Deliver confirmation, reminder and cancellation through managed email and simulated SMS. Verify duplicate suppression, retry exhaustion and dead-letter routing.
-13. **Reporting (WP6).** Project sales, capacity and revenue by tenant and event. Persist checkpoints and serve organizer dashboards. Implement make replay against the disposable local read model. Compare canonical hashes before and after rebuild.
-14. **Refunds (WP7).** Load tenant refund strategies for attendee cancellation. Coordinate organizer cancellation across orders. Test policy changes without domain edits and bulk refund retries. Draw the cancellation sequence.
+12. [Implemented](operations.md) **Notifications (WP6).** Deliver confirmation, reminder and cancellation through managed email and simulated SMS. Verify duplicate suppression, retry exhaustion and dead-letter routing.
+13. [Implemented](operations.md) **Reporting (WP6).** Project sales, capacity and revenue by tenant and event. Persist checkpoints and serve organizer dashboards. Implement make replay against the disposable local read model. Compare canonical hashes before and after rebuild.
+14. [Implemented](operations.md) **Refunds (WP7).** Load tenant refund strategies for attendee cancellation. Coordinate organizer cancellation across orders. Test policy changes without domain edits and bulk refund retries. Draw the cancellation sequence.
 15. **Resilience (WP8).** Set timeout and retry budgets, jitter and breaker thresholds in ADR-10. Decorate PaymentPort, retain pending orders and schedule retries. Script provider shutdown and recovery. Verify metrics, breaker transitions and final order state.
 
 **Gate** — Identical replay hashes and a repeatable outage demonstration.

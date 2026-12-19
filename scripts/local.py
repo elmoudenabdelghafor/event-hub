@@ -19,6 +19,7 @@ def configure():
                                "REGISTRY_APP_PASSWORD", "DEMO_ADMIN_PASSWORD",
                                "CATALOG_APP_PASSWORD", "CATALOG_RELAY_PASSWORD",
                                "CATALOG_INTERNAL_KEY", "BOOKING_APP_PASSWORD", "BOOKING_INTERNAL_KEY",
+                               "OPS_INTERNAL_KEY", "REPORTING_APP_PASSWORD", "NOTIFICATION_APP_PASSWORD",
                                "PAYMENT_APP_PASSWORD", "PAYMENT_INTERNAL_KEY",
                                "TICKET_SIGNING_KEY", "TICKET_STORAGE_SECRET")
                    if k not in keys]
@@ -69,7 +70,7 @@ def smoke():
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("action", choices=["up", "down", "smoke", "config", "identity", "seed",
-                                           "checkout"])
+                                           "checkout", "replay"])
     action = parser.parse_args().action
     if action in ("up", "config"):
         configure()
@@ -77,6 +78,8 @@ if __name__ == "__main__":
     if action == "up":
         subprocess.run(["docker", "compose", "up", "--build", "-d", "--wait",
                         "--wait-timeout", "180"], cwd=ROOT, check=True)
+    if action == "replay":
+        print(compose("run", "--rm", "--no-deps", "reporting-migrate", "replay"))
     if action == "down":
         compose("down")
     if action in ("smoke", "up"):

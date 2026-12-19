@@ -70,7 +70,7 @@ def run():
         }, 201)
         event = draft["id"]
         request("POST", f"tenant/events/{event}/tickets", manager,
-                {"name": "General", "price_minor": 5000, "capacity": 2}, 201)
+                {"name": "General", "price_minor": 5000, "capacity": 5}, 201)
         request("POST", f"moderation/tenants/{company['tenant_id']}/events/{event}/approve", platform)
         found = request("GET", f"events?q={tag}", trace=True)["events"][0]
         hold = {"event_id": event, "ticket_type_id": found["tickets"][0]["id"], "quantity": 2}
@@ -100,6 +100,53 @@ def run():
         with ThreadPoolExecutor(2) as pool:
             if sorted(pool.map(scan, range(2))) != [200, 409]:
                 raise RuntimeError("Double check-in")
+        request("POST", path + "/cancel", buyer, status=409)
+        active = [path]
+        hold["quantity"] = 1
+
+        def purchase():
+            key = request("POST", "holds", buyer, hold, 201)["order_id"]
+            url = f"orders/{key}"
+            request("POST", url + "/pay", buyer, {"mode": "success"}, 202)
+            settle(url, buyer, "TicketsIssued")
+            return url
+
+        def wait_for(check):
+            for _ in range(100):
+                if check():
+                    return
+                time.sleep(0.5)
+            raise RuntimeError("Timed out waiting for operations")
+
+        for policy, amount in [("partial", 2500), ("none", 0), ("full", 5000)]:
+            url = purchase()
+            request("PUT", "tenant/config", manager, {"branding": "Showcase",
+                    "channels": ["email", "sms"], "refund_policy": policy})
+            if policy == "partial":
+                request("POST", url + "/cancel?expected=full", buyer, status=409)
+            request("POST", url + "/cancel?expected=" + policy, buyer, status=202)
+            request("POST", url + "/cancel", buyer, status=202)
+            wait_for(lambda: request("GET", url, buyer)["status"] in ("Cancelled", "Refunded"))
+            assert request("GET", url, buyer)["refund_minor"] == amount
+        print("Verified policy changes, stale quotes and duplicate cancellation.")
+        active.extend(purchase() for _ in range(2))
+        reserved = request("POST", "holds", buyer, hold, 201)["order_id"]
+        wait_for(lambda: any(s["sold"] == 4 and s["remaining"] == 0 and s["revenue"] == 27500
+                             for s in request("GET", "tenant/sales", manager)))
+        wait_for(lambda: any(m["kind"] == "confirmation" for m in request("GET", "notifications", buyer)))
+        request("POST", f"tenant/events/{event}/cancel", manager)
+        event = None
+        for url in active:
+            wait_for(lambda: request("GET", url, buyer)["status"] == "Refunded")
+            final = request("GET", url, buyer)
+            assert final["refund_minor"] == final["total_minor"] and not final["tickets"]
+        wait_for(lambda: request("GET", f"orders/{reserved}", buyer)["status"] == "Cancelled")
+        request("POST", "check-in", manager, {"code": receipt["tickets"][1]["code"]}, 409)
+        wait_for(lambda: any(s["sold"] == 0 and s["remaining"] == 0 and s["revenue"] == 7500
+                             for s in request("GET", "tenant/sales", manager)))
+        wait_for(lambda: len([m for m in request("GET", "notifications", buyer)
+                              if m["kind"] == "cancellation" and m["order_id"] == reserved]) == 2)
+        print("Bulk refunds, ticket invalidation, notifications and projected net revenue verified.")
         print("PDF verified. Concurrent scans returned 200 and 409.")
         for _ in range(30):
             r = client.get("http://jaeger:16686/api/traces/" + trace_id)

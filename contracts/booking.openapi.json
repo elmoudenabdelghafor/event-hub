@@ -388,6 +388,72 @@
         "summary": "Read"
       }
     },
+    "/orders/{key}/cancel": {
+      "post": {
+        "operationId": "cancel_order_orders__key__cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "policy",
+            "required": true,
+            "schema": {
+              "title": "Policy",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-attendee-id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "X-Attendee-Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-booking-key",
+            "required": true,
+            "schema": {
+              "title": "X-Booking-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cancel Order"
+      }
+    },
     "/orders/{key}/pay": {
       "post": {
         "operationId": "pay_orders__key__pay_post",

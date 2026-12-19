@@ -9,6 +9,11 @@ class PostgresInventory:
     def allocate(self, order, offer, quantity):
         scope = tenant_id()
         key = offer.ticket_type_id
+        self.db.execute("SELECT pg_advisory_xact_lock_shared(hashtextextended(%s,0))",
+                        (str(offer.event_id),))
+        if self.db.execute("SELECT 1 FROM cancelled_events WHERE event_id=%s",
+                           (offer.event_id,)).fetchone():
+            raise Unavailable
         self.db.execute("""
             INSERT INTO inventory(tenant_id,ticket_type_id,event_id,capacity,available)
             VALUES (%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING

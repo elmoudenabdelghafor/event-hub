@@ -72,3 +72,22 @@ class CheckoutTests(unittest.TestCase):
             client.return_value.put_object.assert_called_once_with(
                 Bucket="private", Key=f"{self.tenant}/{ticket}.pdf",
                 Body=b"pdf", ContentType="application/pdf")
+
+    def test_refund_strategy_selection(self):
+        from services.booking.domain.refunds import POLICIES
+        self.assertEqual([POLICIES[key](501) for key in ("full", "partial", "none")], [501, 251, 0])
+
+    def test_email_delivery_key_and_sms_simulation(self):
+        from services.notification.adapters.delivery import deliver
+        with patch.dict(os.environ, RESEND_API_KEY="local-test", EMAIL_FROM="test@example.com",
+                        OPS_INTERNAL_KEY="test"), patch("httpx.get") as get, patch("httpx.post") as post:
+            get.return_value.raise_for_status.return_value.json.return_value = {
+                "channels": ["email", "sms"], "email": "buyer@example.org"}
+            args = self.tenant, uuid4(), uuid4()
+            for _ in range(2):
+                self.assertEqual(deliver(*args, "email", "reminder", "Show"), "sent")
+            self.assertEqual(deliver(*args, "sms", "reminder", "Show"), "simulated")
+            self.assertEqual(post.call_count, 2)
+            for call in post.call_args_list:
+                self.assertEqual(call.kwargs["headers"]["Idempotency-Key"], str(args[1]))
+                self.assertEqual(call.kwargs["json"]["to"], ["buyer@example.org"])

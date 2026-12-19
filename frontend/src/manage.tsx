@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Plus, ScanLine, ArrowLeft, Check } from "lucide-react";
 import { type Listing, photo, money } from "./api";
@@ -27,6 +27,7 @@ type Sale = {
   sold: number;
   scanned: number;
   revenue: number;
+  remaining: number;
   event_id: string;
 };
 function tabs(items: string[], tab: string, change: (value: string) => void) {
@@ -371,7 +372,7 @@ function Settings({ config }: { config: Config }) {
         Refund policy
         <select name="refunds" defaultValue={config.refund_policy}>
           <option value="full">Full</option>
-          <option value="partial">Partial</option>
+          <option value="partial">Partial (50%)</option>
           <option value="none">None</option>
         </select>
       </label>
@@ -387,7 +388,8 @@ function Settings({ config }: { config: Config }) {
         </select>
       </label>
       <p>
-        Notification and refund preferences are stored for future processing.
+        These settings apply to upcoming messages and attendee cancellations.
+        Event cancellation refunds all active paid orders in full.
       </p>
       <button disabled={busy} className="primary">
         Save settings
@@ -424,7 +426,8 @@ function EventRow({
         </p>
         {sale && (
           <p>
-            {sale.sold} sold · {sale.scanned} checked in · {money(sale.revenue)}
+            {sale.remaining} remaining / {sale.sold} sold · {sale.scanned}{" "}
+            checked in · {money(sale.revenue)}
           </p>
         )}
         <details>
@@ -442,6 +445,10 @@ export function Organizer() {
   const { events, call, subject } = useApi();
   const company = useData<Company & { config: Config }>("tenant");
   const sales = useData<Sale[]>("tenant/sales");
+  useEffect(() => {
+    const timer = setInterval(() => sales.refetch(), 5000);
+    return () => clearInterval(timer);
+  }, [sales.refetch]);
   const list = useQuery({
     queryKey: [subject, "manage"],
     queryFn: () => events("tenant/events"),
@@ -449,7 +456,7 @@ export function Organizer() {
   const [tab, change] = useState("Events");
   const [draft, edit] = useState<Listing>();
   const { run, busy, notice } = useAction();
-  const total = (field: "sold" | "scanned" | "revenue") =>
+  const total = (field: "sold" | "scanned" | "revenue" | "remaining") =>
     sales.data?.reduce((n, s) => n + s[field], 0);
   const switchTab = (t: string) => {
     edit(undefined);
@@ -474,11 +481,11 @@ export function Organizer() {
       </Title>
       <Stats
         items={[
-          ["Events", list.data?.length ?? "—"],
+          ["Seats remaining", total("remaining") ?? "—"],
           ["Tickets sold", total("sold") ?? "—"],
           ["Checked in", total("scanned") ?? "—"],
           [
-            "Gross sales",
+            "Net revenue",
             sales.data
               ? (total("revenue")! / 100).toLocaleString() + " MAD"
               : "—",
@@ -537,7 +544,9 @@ export function Organizer() {
                           (del ? "Delete draft " : "Cancel event ") +
                             e.title +
                             "? This cannot be undone." +
-                            (del ? "" : " Refunds are not automated yet."),
+                            (del
+                              ? ""
+                              : " Active orders will be cancelled and fully refunded."),
                         )
                       )
                         run(

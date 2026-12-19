@@ -35,6 +35,7 @@ services:
     <<: *api
     environment:
       OTEL_EXPORTER_OTLP_ENDPOINT: http://collector:4318
+      OPS_INTERNAL_KEY: ${OPS_INTERNAL_KEY:?Run python scripts/local.py config}
       AUTH_URL: http://auth:9999
       AUTH_ISSUER: http://auth:9999
       AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:?Run python scripts/local.py up}
@@ -273,6 +274,64 @@ services:
       POSTGRES_DB: payment
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run python scripts/local.py up}
     volumes: [payment-data:/var/lib/postgresql/data]
+  notification-migrate:
+    build: .
+    entrypoint: ["python", "-m", "services.notification.bootstrap.migrate"]
+    environment:
+      PGHOST: notification-db
+      PGDATABASE: notification
+      PGUSER: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      APP_PASSWORD: ${NOTIFICATION_APP_PASSWORD:?Run python scripts/local.py config}
+    depends_on:
+      notification-db:
+        condition: service_healthy
+  notification:
+    <<: *api
+    command: ["services.notification.bootstrap.main:app"]
+    environment:
+      PGHOST: notification-db
+      PGDATABASE: notification
+      PGUSER: consumer_app
+      PGPASSWORD: ${NOTIFICATION_APP_PASSWORD}
+      OPS_INTERNAL_KEY: ${OPS_INTERNAL_KEY}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://collector:4318
+      RABBITMQ_PASSWORD: ${RABBITMQ_DEFAULT_PASS}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      EMAIL_FROM: ${EMAIL_FROM:-}
+    depends_on:
+      notification-migrate:
+        condition: service_completed_successfully
+      rabbitmq:
+        condition: service_healthy
+  reporting-migrate:
+    build: .
+    entrypoint: ["python", "-m", "services.reporting.bootstrap.migrate"]
+    environment:
+      PGHOST: reporting-db
+      PGDATABASE: reporting
+      PGUSER: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      APP_PASSWORD: ${REPORTING_APP_PASSWORD:?Run python scripts/local.py config}
+    depends_on:
+      reporting-db:
+        condition: service_healthy
+  reporting:
+    <<: *api
+    command: ["services.reporting.bootstrap.main:app"]
+    environment:
+      PGHOST: reporting-db
+      PGDATABASE: reporting
+      PGUSER: consumer_app
+      PGPASSWORD: ${REPORTING_APP_PASSWORD}
+      OPS_INTERNAL_KEY: ${OPS_INTERNAL_KEY}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://collector:4318
+      RABBITMQ_PASSWORD: ${RABBITMQ_DEFAULT_PASS}
+    depends_on:
+      reporting-migrate:
+        condition: service_completed_successfully
+      rabbitmq:
+        condition: service_healthy
   notification-db:
     <<: *db
     environment:

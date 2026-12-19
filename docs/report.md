@@ -4,7 +4,7 @@
 
 An organizer needs to publish events, control ticket capacity and apply its own fees, branding and cancellation rules. An attendee needs one account across organizers. A shared platform reduces duplicated infrastructure while introducing a risk that an organizer can see or change another company's data. A flash sale introduces a second risk when concurrent purchases compete for the last seats.
 
-The first milestone establishes authenticated access and tenant isolation. Catalog now supports draft creation, ticket definitions, moderation and public search. Later milestones address inventory consistency, payment failures, ticket issuance and reporting.
+The first milestone establishes authenticated access and tenant isolation. Catalog now supports draft creation, ticket definitions, moderation and public search. Booking coordinates seat holds, simulated payment, ticket issuance and refunds. Reporting serves organizer totals and Notification handles attendee messages.
 
 ### System context
 
@@ -73,3 +73,10 @@ These priorities are derived from the supplied checklist. Official FR1–FR11 wo
 | Optional under time pressure | SMS simulation and extended moderation | Apply the checklist cut order if a gate slips |
 
 The six-week plan assumes Docker Compose locally, simulated payments and one organizer membership per organizer account. Local auth automatically confirms development addresses. A hosted environment needs separate credentials and an email verification flow. The project uses hexagonal boundaries and service-owned storage. See [tenant flow](adr/02-isolation.md) and the [evidence register](evidence.md).
+
+
+## Operations and recovery
+
+[The cancellation sequence and delivery contracts](operations.md) describe the handoff from Catalog to Booking and the independent Notification and Reporting consumers. An organizer cancellation records durable refund requests in the same transaction as the cancellation marker. The payment ledger uses the order ID to prevent duplicate reversals. This allows asynchronous recovery while the user sees a processing status.
+
+Reporting keeps an immutable input journal and recomputes the affected event on each new fact. This simplifies out-of-order recovery at the cost of work proportional to the event history per delivery. Large events would benefit from incremental per-order snapshots. The replay check detects divergence in the derived tables. It cannot detect input events missing from the journal.

@@ -92,8 +92,8 @@ def evolve(key: UUID, state: Order | Ticket | None, event: Event) -> Order | Tic
             return replace(state, hold=event, phase=Held())
         if isinstance(event, HoldExpired) and isinstance(state.phase, Held):
             return replace(state, expired=True, hold=None)
-        if isinstance(event, OrderCancelled) and isinstance(state.phase, Created):
-            return replace(state, cancellation=event)
+        if isinstance(event, OrderCancelled) and isinstance(state.phase, (Created, Held)):
+            return replace(state, cancellation=event, hold=None)
     if isinstance(state, Ticket) and isinstance(event, TicketCheckedIn) and not state.check_in:
         return replace(state, check_in=event)
     raise ValueError(f"Invalid transition for {type(event).__name__}")

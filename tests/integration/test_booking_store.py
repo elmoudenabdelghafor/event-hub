@@ -61,6 +61,80 @@ class BookingStoreTests(unittest.TestCase):
         self.db = self.enterContext(psycopg.connect(**self.app))
         self.enterContext(tenant_scope(self.tenant))
 
+
+    def test_bulk_cancellation_retry(self):
+        from services.booking.adapters.cancellation import cancel_event
+        from services.booking.application.holds import Unavailable
+        from services.booking.domain.saga import PaymentSucceeded, TicketsIssued
+        offer = Offer(uuid4(), uuid4(), 20, 501)
+        payments = Mock()
+        payments.request.return_value = "refunded"
+        with transaction(self.db) as store:
+            inventory = PostgresInventory(self.db)
+            keys = []
+            for _ in range(10):
+                key = reserve(store, inventory, uuid4(), offer, 2)["order_id"]
+                stream = begin(store, key, "success")
+                commit(store, key, stream.version, PaymentSucceeded(2), TicketsIssued())
+                keys.append(key)
+            cancel_event(store, offer.event_id)
+            cancel_event(store, offer.event_id)
+            with self.assertRaises(Unavailable):
+                inventory.allocate(uuid4(), offer, 1)
+            for key in keys:
+                message = {"event_type": "CompensationRequested", "payload": {"stream_id": str(key)}}
+                for _ in range(2):
+                    advance(store, message, payments, Mock())
+                self.assertEqual(replay(key, store.load(key)).state.phase.refund_minor, 1002)
+            self.assertEqual(payments.request.call_count, 10)
+            self.assertEqual(self.db.execute("SELECT available FROM inventory "
+                                            "WHERE ticket_type_id=%s", (offer.ticket_type_id,)).fetchone(), (20,))
+
+    def test_consumer_dedup_retries_and_replay(self):
+        from services.notification.bootstrap.migrate import schema
+        from services.notification.adapters.delivery import consume, dispatch
+        from services.reporting.adapters import projections
+        from libs.platform_common.consumer import scoped
+        with patch.dict(os.environ, APP_PASSWORD=self.app["password"]), self.owner.transaction():
+            schema(self.owner)
+            projections.schema(self.owner)
+        db = self.enterContext(psycopg.connect(**(self.app | {"user": "consumer_app"})))
+        fact = dict(order_id=str(self.key), buyer=str(uuid4()), info={"title": "Demo",
+                    "starts_at": "2099-01-01T12:00:00Z"}, ticket_type=str(uuid4()), capacity=8,
+                    quantity=2, amount=501, position=5, event_id=str(uuid4()), data={})
+        msg = dict(tenant_id=str(self.tenant), event_id=str(uuid4()), event_type="TicketsIssued",
+                   occurred_at="2025-01-01T00:00:00Z", payload=fact)
+        broker = Mock()
+        with scoped(db, self.tenant):
+            for _ in range(2):
+                consume(db, msg)
+                projections.consume(db, msg)
+            self.assertEqual(db.execute("SELECT count(*) FROM deliveries").fetchone(), (4,))
+            self.assertEqual(db.execute("SELECT count(*) FROM journal").fetchone(), (1,))
+            self.assertEqual(db.execute("SELECT sold,remaining,revenue FROM sales").fetchone(), (2, 6, 501))
+            db.execute("UPDATE deliveries SET state='suppressed' WHERE channel='sms'")
+            with patch("services.notification.adapters.delivery.deliver", side_effect=httpx.ConnectError("down")):
+                for _ in range(4):
+                    db.execute("UPDATE deliveries SET due=now() WHERE kind='confirmation'")
+                    dispatch(db, broker, self.tenant)
+            broker.basic_publish.assert_called_once()
+            self.assertEqual(broker.basic_publish.call_args.args[1], "notification.dead")
+            self.assertEqual(db.execute("SELECT attempts FROM deliveries WHERE state='dead'").fetchone(), (4,))
+            cancelled = msg | dict(event_id=str(uuid4()), event_type="SeatsReleased",
+                                   payload=fact | dict(issued=True, position=7,
+                                   data=dict(cancelled=True, refund_minor=251)))
+            consume(db, cancelled)
+            consume(db, msg)
+            projections.consume(db, cancelled)
+            self.assertEqual(db.execute("SELECT count(*) FROM deliveries WHERE kind='reminder' "
+                                        "AND state='pending'").fetchone(), (0,))
+            self.assertEqual(db.execute("SELECT sold,remaining,revenue FROM sales").fetchone(), (0, 8, 250))
+        with scoped(db, uuid4()):
+            self.assertFalse(db.execute("SELECT * FROM sales").fetchone())
+            self.assertFalse(db.execute("SELECT * FROM deliveries").fetchone())
+        with self.owner.transaction():
+            projections.replay(self.owner)
+
     def counts(self):
         return tuple(self.owner.execute(f"SELECT count(*) FROM {table} WHERE tenant_id=%s",
                                         (self.tenant,)).fetchone()[0]
