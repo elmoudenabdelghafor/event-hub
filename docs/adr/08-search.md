@@ -37,7 +37,7 @@ The API writes event data and outbox rows inside one transaction. A separate rel
 | EventSuspended | 1 | Platform suspension | event_id |
 | EventCancelled | 1 | Organizer cancellation or moderator removal | event_id, reason |
 
-Example of a cancellation message from Catalog for the future Booking consumer. Trace context travels via AMQP headers.
+Example of a cancellation message from Catalog for the Booking consumer. Trace context travels via AMQP headers.
 
 ```json
 {

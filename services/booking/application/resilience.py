@@ -1,6 +1,7 @@
 """A single saga dispatcher owns one circuit for its payment provider."""
 import random
 import time
+from .checkout import AmbiguousPayment
 
 
 class Unreachable(Exception):
@@ -50,6 +51,10 @@ class PendingFallback:
     def request(self, order, operation):
         try:
             return self.port.request(order, operation)
+        except AmbiguousPayment as exc:
+            if operation == "reverse":
+                raise Deferred from exc
+            raise
         except Unreachable as exc:
             raise Deferred from exc
 

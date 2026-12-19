@@ -28,6 +28,10 @@ Use the [assessment](checklist.txt) for individual acceptance items. Steps are o
 
 **Gate** — Search through QR delivery appears in one trace. Only one concurrent scan succeeds.
 
+## Validation status
+
+The [evidence register](evidence.md) records the completed local implementation, measured thresholds and rehearsals. The [report](EventHub.pdf) contains the seven chapters and appendices. The [assessment checklist](checklist.txt) distinguishes verified work from hosted deployments and course submission.
+
 ## Week 4 · Operations and recovery
 
 12. [Implemented](operations.md) **Notifications (WP6).** Deliver confirmation, reminder and cancellation through managed email and simulated SMS. Verify duplicate suppression, retry exhaustion and dead-letter routing.

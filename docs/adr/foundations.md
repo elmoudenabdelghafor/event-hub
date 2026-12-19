@@ -1,6 +1,6 @@
 # Foundation decisions · 15 December 2026
 
-These decisions guide implementation. The infrastructure is still pending.
+These decisions guide implementation. The Compose deployment implements these initial boundaries.
 
 ## ADR-01 · Organizer tenancy
 
@@ -18,6 +18,6 @@ Python and FastAPI support typed HTTP handlers and OpenAPI generation. PostgreSQ
 
 ## ADR-04 · Ownership
 
-Use one logical database and restricted login per service. Step 2 uses five local PostgreSQL containers to isolate storage and restarts at the cost of extra memory. The stubs have no database credentials. Provision restricted logins with the migrations. Catalog owns events and ticket definitions. Booking owns inventory, holds, orders, tickets and saga state. Payment owns attempts and refunds. Notification owns delivery records. Reporting owns disposable projections and checkpoints. Decide registry ownership in Step 4.
+Use one logical database and restricted login per service. Step 2 uses five local PostgreSQL containers to isolate storage and restarts at the cost of extra memory. Migrations provision restricted application logins. Catalog owns events and ticket definitions. Booking owns inventory, holds, orders, tickets and saga state. Payment owns attempts and refunds. Notification owns delivery records. Reporting owns disposable projections and checkpoints. The gateway owns the registry.
 
 Exchange versioned messages or use public APIs. No cross-service imports, SQL joins or shared domain objects. This permits independent changes at the cost of eventual consistency and explicit compensation.

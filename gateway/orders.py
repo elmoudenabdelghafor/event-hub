@@ -6,6 +6,7 @@ from libs.platform_common.tenant import tenant_scope
 from libs.platform_common.consumer import internal
 from . import provider, registry
 from uuid import UUID
+from typing import Literal
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Response
 from fastapi.responses import JSONResponse
@@ -88,7 +89,7 @@ async def status(key: UUID, user: Principal = attendee):
 
 
 @router.post("/orders/{key}/cancel", status_code=202)
-async def cancel(key: UUID, expected: str | None = None, user: Principal = attendee):
+async def cancel(key: UUID, expected: Literal["full", "partial", "none"] | None = None, user: Principal = attendee):
     response = await status(key, user)
     if response.status_code != 200:
         return response

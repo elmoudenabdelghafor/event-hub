@@ -1196,6 +1196,11 @@
             "schema": {
               "anyOf": [
                 {
+                  "enum": [
+                    "full",
+                    "partial",
+                    "none"
+                  ],
                   "type": "string"
                 },
                 {

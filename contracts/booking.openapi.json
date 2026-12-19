@@ -407,6 +407,11 @@
             "name": "policy",
             "required": true,
             "schema": {
+              "enum": [
+                "full",
+                "partial",
+                "none"
+              ],
               "title": "Policy",
               "type": "string"
             }

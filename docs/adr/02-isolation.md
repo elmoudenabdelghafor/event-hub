@@ -23,4 +23,4 @@ Onboarding uses a server-generated UUID after checking the platform role. Subseq
 
 This protects against missing SQL filters. A compromised application able to execute arbitrary SQL can change the custom setting. Keep credentials internal, validate identity before binding scope and use parameterized SQL. Global uniqueness of tenant names and subjects can disclose conflicts. The login can delete rows within its scope for local smoke cleanup. Revisit grants before deployment.
 
-Only the registry currently stores organizer business records. Supabase owns platform identity data separately. Every future tenant table, including service outboxes when installed, needs its own policies, restricted role and isolation tests.
+The registry stores organizer settings and membership. Supabase owns platform identity data separately. Every tenant table, including service outboxes, needs its own policies, restricted role and isolation tests.

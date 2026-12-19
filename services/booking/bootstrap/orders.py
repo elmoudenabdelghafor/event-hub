@@ -1,5 +1,6 @@
 import os
 import secrets
+from typing import Literal
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Response
@@ -65,7 +66,7 @@ def owned(key, attendee, mode=None, policy=None):
 
 
 @router.post("/orders/{key}/cancel", status_code=202)
-def cancel_order(key: UUID, policy: str, x_attendee_id: UUID = Header()):
+def cancel_order(key: UUID, policy: Literal["full", "partial", "none"], x_attendee_id: UUID = Header()):
     return owned(key, x_attendee_id, policy=policy)[1]
 
 

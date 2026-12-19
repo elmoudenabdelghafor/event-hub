@@ -57,7 +57,7 @@ sequenceDiagram
     end
 ```
 
-The original ten-minute deadline applies through payment. Checkout excludes a hold from the ordinary expiry worker under the same database lock. The saga handles expired pending payments and allows two minutes after capture for generation. When a payment outcome is ambiguous, inventory remains reserved until reversal confirms. Failed reversal work stays pending. A broker or worker outage delays recovery. Bounded backoff, circuit breaking and operational alerts belong to later steps.
+The original ten-minute deadline applies through payment. Checkout excludes a hold from the ordinary expiry worker under the same database lock. The saga handles expired pending payments and allows two minutes after capture for generation. When a payment outcome is ambiguous, inventory remains reserved until reversal confirms. Failed reversal work stays pending. A broker or worker outage delays recovery. ADR 10 defines bounded backoff and circuit breaking. Operations dashboards expose the circuit state.
 
 The invariant is eventual. Paid is transient. A settled success has one ticket per seat. A settled failure has no issued tickets and a void or refund. A failed or abandoned generation can leave private, inaccessible files. Add lifecycle cleanup before production.
 
@@ -76,8 +76,8 @@ All entries use schema v1. Booking events carry stream_id, position and data ins
 | Booking | PaymentPending | mode | Saga worker |
 | Booking | PaymentSucceeded | quantity | Ticket generator |
 | Function | TicketsGenerated or GenerationFailed | stream_id, cause | Saga worker |
-| Booking | CompensationRequested | reason | Saga worker |
-| Booking | SeatsReleased | refunded | Future reporting |
-| Booking | TicketsIssued | empty | Future notifications |
+| Booking | CompensationRequested | reason, optional refund_minor | Saga worker |
+| Booking | SeatsReleased | refunded, refund_minor, cancelled | Reporting and Notification |
+| Booking | TicketsIssued | empty | Notification and Reporting |
 
 The private storage adapter writes one PDF per admission to tenant UUID / ticket UUID.pdf. Local development mounts a named Docker volume read-only in Booking and writable in the generator. A preconfigured private S3-compatible bucket can replace the volume. Keep signing keys stable across restarts. Rotation needs a key identifier and a verification window for outstanding tickets.

@@ -16,13 +16,13 @@ Booking owns one append-only PostgreSQL table for Order and Ticket streams. A st
 
 The application loads records in position order, rejects gaps and invalid transitions, then validates the proposed changes against the caller's expected version. A new stream expects zero. The adapter checks the stored head and inserts consecutive positions. A primary key collision handles the race where two writers read the same head. The loser gets VersionConflict and must reload before deciding whether its command is still valid. A blind retry could duplicate a business operation.
 
-Each batch uses a savepoint inside the tenant transaction. The event and outbox message share the same ID and occurrence timestamp. Failure of any insert rolls back the entire batch. Step 8 can use the outer transaction to include seat inventory. A future relay must handle duplicate deliveries. Publishing Booking events to the broker is still pending.
+Each batch uses a savepoint inside the tenant transaction. The event and outbox message share the same ID and occurrence timestamp. Failure of any insert rolls back the entire batch. Booking includes inventory in the outer transaction. The relay uses publisher confirms and consumers deduplicate redeliveries.
 
 Full replay requires no snapshots or network calls. This keeps reconstruction simple for short histories but read cost grows with the stream. Measure replay costs before adding snapshots. A mutable order row would simplify current-state queries but require separate history and reconstruction logic. A dedicated event database would add infrastructure and complicate atomic writes with inventory.
 
 ## Event catalog
 
-The producer is Booking. The common envelope carries event_id, tenant_id, event_type, version and occurred_at. Its payload contains stream_id, position and data. Future consumers include Reporting and Notification. These are domain facts. Public booking, payment authorization and QR verification must enforce their own preconditions before writing facts.
+The producer is Booking. The common envelope carries event_id, tenant_id, event_type, version and occurred_at. Its payload contains stream_id, position and data. Consumers include Reporting and Notification. These are domain facts. Public booking, payment authorization and QR verification must enforce their own preconditions before writing facts.
 
 | Event | Schema | Data |
 |---|---|---|

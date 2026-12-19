@@ -177,7 +177,8 @@ def run():
             if r.is_success and r.json().get("data"):
                 names = {p["serviceName"] for p in r.json()["data"][0]["processes"].values()}
                 if {"gateway", "catalog", "booking", "payment", "booking-saga", "ticket-generator"} <= names:
-                    print("Verified http://127.0.0.1:16686/trace/" + trace_id)
+                    address = os.getenv("JAEGER_ADDRESS", "127.0.0.1:16686")
+                    print(f"Verified http://{address}/trace/{trace_id}")
                     return
             time.sleep(1)
         raise RuntimeError("Incomplete trace " + trace_id)

@@ -1,6 +1,6 @@
 # EventHub
 
-EventHub will let organizer companies sell tickets to attendees who share one account across organizers.
+EventHub lets organizer companies sell tickets to attendees who share one account across organizers.
 
 ## Start the local stack
 
@@ -14,7 +14,7 @@ The first run generates an ignored .env with random local passwords. If you alre
 
 - [Gateway events](http://127.0.0.1:8000/api/events) lists published events. Check the X-Trace-Id response header.
 - [Jaeger](http://127.0.0.1:16686) shows the gateway and Catalog spans.
-- [Prometheus](http://127.0.0.1:9090/targets) scrapes itself and the collector.
+- [Prometheus](http://127.0.0.1:9090/targets) scrapes the six HTTP applications, saga dispatcher, collector and itself.
 - [Grafana](http://127.0.0.1:13000) uses admin and GF_SECURITY_ADMIN_PASSWORD from .env. If Windows blocks the host port, set `GRAFANA_PORT` to an available port in .env and rerun startup.
 
 Repeat verification with `make smoke` or `python scripts/local.py smoke`. Use `docker compose ps` and `docker compose logs gateway catalog collector jaeger` to diagnose startup or trace failures. If the engine is unavailable, check free disk space and confirm `docker info` returns a server. Stop with `make down` or `python scripts/local.py down`. PostgreSQL volumes persist. Traces and dashboards are ephemeral.
@@ -152,9 +152,50 @@ With Docker running, use `python scripts/checks.py integration` for temporary Po
 
 Each package in `services/` separates domain rules, application use cases and ports, adapters, and bootstrap wiring. Keep shared infrastructure in `libs/platform_common`, public schemas in `contracts`, and the ticket function in `functions/ticket_generator`. The gateway handles external requests.
 
-Bind an authorized UUID with `tenant_scope` at the request or consumer boundary. Use `EventEnvelope` for versioned messages. Apply outbox.sql in each publishing service's migrations and call `enqueue` inside the same psycopg transaction as the business write. The helper stores tracing headers. Publishing and deduplication belong to later service steps. Apply `retry` outside `timeout` only on idempotent async calls.
+Bind an authorized UUID with `tenant_scope` at the request or consumer boundary. Use `EventEnvelope` for versioned messages. Apply outbox.sql in each publishing service's migrations and call `enqueue` inside the same psycopg transaction as the business write. The helper stores tracing headers. The relays use publisher confirms and the consumers handle repeated messages. Apply `retry` outside `timeout` only on idempotent async calls.
 
 - [Implementation plan and gates](docs/plan.md)
 - [Original assessment checklist](docs/checklist.txt)
 - [Architecture decisions](docs/adr/foundations.md)
 - [Evidence and traceability](docs/evidence.md)
+
+
+## Final assessment
+
+Read the [PDF report](docs/EventHub.pdf), [implementation evidence](docs/evidence.md), [message catalog](docs/catalog.md) and [operations guide](docs/operations.md). The [backup video](docs/booking-demo.webm) covers the synthetic buyer journey. The [Jaeger screenshot](docs/trace.png) captures a booking.
+
+### Rehearsal
+
+Use an isolated local stack. Leave RESEND_API_KEY and EMAIL_FROM unset. Install the development dependencies from the repository root in a Python 3.11 virtual environment. Activate it before running the scripts so the import linter is on PATH.
+
+```powershell
+python -m pip install -r requirements-dev.txt
+python scripts/local.py up
+python scripts/demo.py
+```
+
+The equivalent Make targets are `make up` and `make demo`. The scenario seeds two companies, creates synthetic users, verifies onboarding and isolation, buys tickets, checks the QR and downloads the PDF. Open the printed trace link in Jaeger. The script briefly stops Payment, observes pending checkout, restarts it and checks recovery. It compares replay hashes, races for the last seats and tests an intentionally forbidden import in a temporary copy. Demo events, orders and PDF artifacts persist locally. Testcontainers needs a functioning Docker engine.
+
+| Command | Purpose |
+|---|---|
+| `python scripts/outage.py` | Stop and restore the local simulator. If externally interrupted, run `docker compose start payment`. |
+| `python scripts/load.py` | Run the pinned k6 Docker image against two temporary tenants. This replaces docs/load-results.json. |
+| `python scripts/checks.py test-report` | Run all backend levels and print the counts. |
+| `python scripts/local.py replay` | Rebuild Reporting and check hashes. |
+
+Open [Grafana operations](http://127.0.0.1:13000/d/eventhub) for rate, errors, p95, circuit state and deferred payments. Use [Prometheus targets](http://127.0.0.1:9090/targets) to diagnose missing panels. Allow at least two scrapes after traffic begins. Readiness is at /ready and liveness at /health. If host ports clash, change FRONTEND_PORT, GATEWAY_PORT, GRAFANA_PORT, JAEGER_PORT or PROMETHEUS_PORT before starting. Preserve database passwords when reusing volumes.
+
+### Rebuild the PDF on Windows
+
+Install Node, Edge, Python and the frontend packages. The generator renders the repository's Markdown and Mermaid diagrams locally.
+
+```powershell
+python -m pip install Markdown==3.8.2
+npm.cmd install --prefix .venv/report --no-audit --no-fund mermaid@11.12.2
+python scripts/report.py
+cd frontend
+npm.cmd ci
+node report.cjs
+```
+
+For a new recording, install Playwright FFmpeg using `npx playwright install ffmpeg` in frontend. Set TEST_WORKSPACES and RECORD_DEMO to 1 and run `npm test -- --workers=1` against the default local stack. This creates synthetic accounts and replaces the backup video.

@@ -86,7 +86,9 @@ if __name__ == "__main__":
     if action in ("smoke", "up"):
         smoke()
     if action in ("identity", "checkout"):
-        subprocess.run(["docker", "compose", "exec", "-T", "gateway", "python", "-"],
+        subprocess.run(["docker", "compose", "exec", "-T", "-e",
+                        "JAEGER_ADDRESS=" + compose("port", "jaeger", "16686"),
+                        "gateway", "python", "-"],
                        input=(ROOT / f"scripts/{action}_smoke.py").read_bytes(),
                        cwd=ROOT, check=True)
     if action == "seed":

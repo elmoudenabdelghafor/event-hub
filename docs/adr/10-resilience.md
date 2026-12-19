@@ -1,0 +1,7 @@
+# ADR 10 · Payment outage policy
+
+A single dispatcher decorates the HTTP PaymentPort with CircuitBreaker and PendingFallback. Three consecutive connection failures open the circuit for eight seconds. One half-open call probes recovery. A reachable provider closes the circuit. Each deferred outbox entry keeps its original order ID and trace headers. PostgreSQL persists retry_at and attempt count. Equal jitter spreads retries from half the exponential ceiling to its full value, starting at one second and capped at 15 seconds. Deferred work releases the hold lock between attempts. New work can proceed while an older message waits.
+
+Charge calls have a one-second HTTP timeout per phase. Reversal calls have five seconds. A read timeout can mask a committed charge, so Booking compensates uncertain outcomes. The simulator's explicit 5xx mode also exercises compensation. Failure to connect leaves PaymentPending until the hold deadline. After that, recovery requests a reversal to prevent late capture. Failed reversals remain durable. This favors consistency over immediate inventory reuse. Circuit state is process-local and resets on restart. Retry deadlines survive restarts.
+
+Run python scripts/outage.py against an idle local stack. It stops only the simulator, submits an order, checks the open gauge and pending state, restores Payment in a finally block and verifies automatic issuance.

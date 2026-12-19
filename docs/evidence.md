@@ -4,7 +4,7 @@
 |---|---|---|---|
 | Service decomposition | ADR-04 | services/* | tests/test_architecture.py checks package layout and direct imports |
 | Tenant isolation | ADR-01, ADR-02 | gateway/registry.py, gateway/migrations/001_registry.sql | scripts/identity_smoke.py and tests/integration/test_isolation.py passed for the registry |
-| Local runtime and tracing | ADR-03 | docker-compose.yml, gateway/main.py, services/catalog/bootstrap/main.py, libs/platform_common/telemetry.py | 16 Dec 2026 · Six unittest checks passed. 17 Dec · python scripts/local.py up started all 13 services. Jaeger and both API logs shared trace 0684a03b0955deab8131531e3a1ef05c. Grafana reported database ok on port 13000. Fresh-clone verification remains pending. |
+| Local runtime and tracing | ADR-03 | docker-compose.yml, gateway/main.py, services/catalog/bootstrap/main.py, libs/platform_common/telemetry.py | 16 Dec 2026 · Six unittest checks passed. 17 Dec · python scripts/local.py up started all 13 services. Jaeger and both API logs shared trace 0684a03b0955deab8131531e3a1ef05c. Grafana reported database ok on port 13000. The final verification is recorded below. |
 
 ## Step 03 · 17 December 2026
 
@@ -17,7 +17,7 @@ Ruff passed and import-linter kept all four contracts. A temporary Booking domai
 | HTTP | 2 | 0 |
 | Integration | 1 | 0 |
 
-The integration test checked transaction rollback, tenant mismatch rejection and delivery of an event with trace headers through disposable PostgreSQL and RabbitMQ containers. The test acts as the publisher. Hosted CI is pending because no Git remote is configured.
+The integration test checked transaction rollback, tenant mismatch rejection and delivery of an event with trace headers through disposable PostgreSQL and RabbitMQ containers. The test acts as the publisher. The remote was connected after this milestone.
 
 ## Step 04 · 17 December 2026
 
@@ -81,3 +81,35 @@ The local run passed 52 tests including 18 integration tests, Ruff, all four imp
 The checkout demonstration verified all three policies on previously placed orders, a stale quote rejection, duplicate cancellation, full organizer refunds for three active orders, release of one unpaid reservation and rejection of a previously valid QR code. The dashboard showed 75 MAD retained after partial and zero-refund attendee cancellations. The local Jaeger trace ID was e31147d7d68fca8221203748ce4ea127.
 
 Reporting replay produced identical before and after SHA-256 values of 82a3398893b438420e359c69588b9d0ee8a8b93a22c579c68965370cff24fde8. Subsequent activity changes the value. See [operations](operations.md) for the sequence, schemas and verification commands.
+
+
+## Steps 15 to 20
+
+Ruff and all four import contracts passed. The [backend results](test-results.md) contain 59 passing tests, including 18 integration cases. The circuit gauge reached 1 with the simulator stopped. The buyer observed PaymentPending. After recovery the worker logged half_open and closed, the gauge returned to zero and two tickets were issued. All nine Prometheus targets were up after recovery.
+
+The [k6 results](load-results.json) cover 60 journeys using the windows in [ADR 11](adr/11-observability.md). The flash workload increased the observer tenant's booking p95 from 346 ms to 690 ms. All four thresholds passed for both tenants in both phases. Measurements are local and short. The [trace screenshot](trace.png) covers an eight-service journey.
+
+Each rehearsal completed the onboarding and isolation smoke test, a successful checkout and three payment failures, a separate outage and recovery, reporting replay, the concurrent inventory race and an intentionally invalid import. All three runs ended with 13 passing rehearsal tests. The following digests were identical before and after each rebuild.
+
+|Run|Trace|Reporting SHA-256|
+|---|---|---|
+|1|a5df3db7978ae8504d8d4aeb78a18d17|93f4b88209f4a0493aaf433cc9c277baae345fcb6e21301d79003815ae9f30e6|
+|2|454998924704eac2c71daf2beef4cf83|43d26fd5466eb667a1807c18891752a694c8790c0da5cc800952ded31b6b4e26|
+|3|39072c7bbc4c2bcd898b93966d79cc3b|0cc184f77189c85fc6297c40b2bf59da50d7592067e6a71c71752f1dd67162b5|
+
+### Security review
+
+- Role, membership and buyer ownership checks precede protected operations. Hold quotas use the catalog's tenant. The SQL tests exercise missing context, cross-tenant access and pooled connections.
+- Request models validate IDs, quantities and prices. Gateway validation responses omit submitted values. Access logs record templated routes. Payment and email keys come from the environment. The local .env and private key files are ignored.
+- Synthetic identities, mock charges and local delivery avoid external side effects. The demo buyer video uses an example.com address. The recorded order belongs to a cancelled test event.
+- Shared service credentials, Compose-only network trust, unverified local email, process-local breakers and untested hosted providers limit production use. Review retention, TLS, backups, credential rotation and telemetry access before hosting.
+
+All six Playwright tests passed in Edge with TEST_REGISTRATION and TEST_WORKSPACES enabled. They cover desktop and mobile discovery, session cleanup, organizer onboarding, moderation, purchase, download, QR admission and duplicate rejection. The [backup video](booking-demo.webm) plays at 1260 by 864 for 19.76 seconds. Grafana returned six panels for dashboard eventhub. Prometheus reported all three recording rules healthy. The GitHub Actions run for d1ee4da completed successfully.
+
+### Clean checkout and final audit
+
+A Git bundle of a5be815 was cloned into an empty directory on the same Windows host. Startup and the complete demo used a distinct Compose project, generated credentials, unused host ports and empty database volumes. The Python equivalents of make up and make demo passed. The run created two organizers and 13 events, exercised PaymentPending through recovery, matched both replay hashes and passed the 13 rehearsal tests. Only that temporary Docker project was removed.
+
+The final changes resolve the Jaeger host port for checkout, validate refund policy names and defer ambiguous reversals. Checkout was repeated successfully on the primary stack. All six /ready endpoints returned 200. The service contract suite checks the six OpenAPI snapshots, shared request and response models, invalid internal credentials, unknown body fields and invalid reversal amounts. The synthetic workflow exercises live HTTP and RabbitMQ boundaries.
+
+Hosted storage, live email, a separate clean machine, assessment submission and its receipt remain outside the local verification. The full checklist and numbered FR mapping should be reconciled with any additional course rubric.

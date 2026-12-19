@@ -1,0 +1,42 @@
+{
+  "baseline A": {
+    "booking_ok": 100.0,
+    "booking_ok_n": 10,
+    "booking_ms": 435,
+    "booking_ms_n": 10,
+    "payment_ok": 100.0,
+    "payment_ok_n": 10,
+    "payment_ms": 1223,
+    "payment_ms_n": 10
+  },
+  "baseline B": {
+    "booking_ok": 100.0,
+    "booking_ok_n": 10,
+    "booking_ms": 346,
+    "booking_ms_n": 10,
+    "payment_ok": 100.0,
+    "payment_ok_n": 10,
+    "payment_ms": 1227,
+    "payment_ms_n": 10
+  },
+  "flash A": {
+    "booking_ok": 100.0,
+    "booking_ok_n": 30,
+    "booking_ms": 689,
+    "booking_ms_n": 30,
+    "payment_ok": 100.0,
+    "payment_ok_n": 30,
+    "payment_ms": 1872,
+    "payment_ms_n": 30
+  },
+  "flash B": {
+    "booking_ok": 100.0,
+    "booking_ok_n": 10,
+    "booking_ms": 690,
+    "booking_ms_n": 10,
+    "payment_ok": 100.0,
+    "payment_ok_n": 10,
+    "payment_ms": 1100,
+    "payment_ms_n": 10
+  }
+}
