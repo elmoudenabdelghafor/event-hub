@@ -1,0 +1,21 @@
+\chapter{Requirements and constraints}
+
+A reservation can affect two companies only if identity or inventory boundaries fail. The checks below cover both data access and the consistency of a single purchase. Chapter 4 links each function to its implementation.
+
+\begingroup\small\singlespacing\renewcommand{\arraystretch}{1.24}
+\begin{longtable}{@{}P{26.06mm}P{75.12mm}P{52.12mm}@{}}
+\caption{Acceptance criteria and verification methods}\\
+\toprule\rowcolor{accent!10}\textbf{Priority} & \textbf{Capability or measurable goal} & \textbf{Validation}\\\midrule\endfirsthead
+\toprule\rowcolor{accent!10}\textbf{Priority} & \textbf{Capability or measurable goal} & \textbf{Validation}\\\midrule\endhead
+\bottomrule\endfoot
+Required & Platform admins onboard companies. Tenant admins manage configuration and staff. Attendees remain platform-wide. & Four-role API smoke test\\
+Required & Zero successful unauthorized cross-tenant reads or writes in the API and SQL test cases & Two-tenant tests, missing context and reused connections\\
+Required & Public discovery and organizer-specific event management & Catalog lifecycle and search tests\\
+Required & Exactly ten successful holds for 100 simultaneous requests against ten seats & Concurrent reservation test\\
+Required & Orders and tickets replay deterministically. Settled payments correspond to issued tickets or compensation. & Replay, failure and idempotency tests\\
+Required & One trace connects gateway, booking, broker and ticket function. Rebuilt reporting data matches the original hash. & Jaeger trace and projection rebuild\\
+Required & Measure Booking and Payment success rates and p95 latency under baseline and flash-sale workloads & ADR 11 and Chapter 5\\
+Additional & SMS simulation and extended moderation & Browser walkthrough and delivery tests\\
+\end{longtable}\endgroup
+
+The six-week plan assumes Docker Compose locally, simulated payments and one organizer membership per organizer account. Local auth automatically confirms development addresses. A hosted environment needs separate credentials and an email verification flow. The project uses hexagonal boundaries and service-owned storage. Appendix E describes the tenant checks in detail.

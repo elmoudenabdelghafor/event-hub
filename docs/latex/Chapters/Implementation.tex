@@ -1,0 +1,26 @@
+\chapter{Implementation and traceability}
+
+FastAPI supplies validated HTTP contracts. PostgreSQL provides atomic seat updates, row locks and tenant policies. RabbitMQ handles durable delivery and Redis provides atomic quotas. OpenTelemetry propagates trace headers through HTTP and AMQP. React renders role-specific screens. The shared library supplies infrastructure without service domain dependencies.
+
+The hardest race involves a final seat, a payment and a competing cancellation. Booking serializes payment, issuance, expiry and admission against the hold row. An event-level lock fences new allocations during bulk cancellation. A stream position constraint rejects concurrent appends. Limiting payment timeouts matters because the dispatcher holds a lock during the provider call.
+
+The following identifiers group the course requirements by user task. Each row connects a design decision to a way of checking its implementation.
+
+\begingroup\small\singlespacing\renewcommand{\arraystretch}{1.24}
+\begin{longtable}{@{}P{44.46mm}P{56.72mm}P{52.12mm}@{}}
+\caption{Functional requirements and their evidence}\\
+\toprule\rowcolor{accent!10}\textbf{Requirement} & \textbf{Decision and implementation} & \textbf{Evidence}\\\midrule\endfirsthead
+\toprule\rowcolor{accent!10}\textbf{Requirement} & \textbf{Decision and implementation} & \textbf{Evidence}\\\midrule\endhead
+\bottomrule\endfoot
+FR1 Accounts and roles & ADR 01, gateway/\allowbreak{}identity.py & identity smoke\\
+FR2 Tenant onboarding and settings & ADR 02, gateway/\allowbreak{}registry.py & isolation and onboarding tests\\
+FR3 Event and ticket management & ADR 08, Catalog application & catalog flow test\\
+FR4 Discovery and filters & ADR 08, Catalog repository & search integration\\
+FR5 Moderation and blocking & ADR 01 and 08, gateway & four-role walkthrough\\
+FR6 Reserve and expire seats & ADR 07, Booking inventory & 100-request race\\
+FR7 Checkout and settlement & ADR 06 and 10, saga worker & checkout and outage scripts\\
+FR8 Ticket delivery and check-in & ADR 09, ticket\_\allowbreak{}generator & PDF and concurrent scans\\
+FR9 Messaging & ADR 09, notification delivery & retry and deduplication tests\\
+FR10 Organizer reporting & ADR 05, reporting projections & hash comparison\\
+FR11 Cancellation and refunds & ADR 06, cancellation adapter & bulk and policy change tests\\
+\end{longtable}\endgroup

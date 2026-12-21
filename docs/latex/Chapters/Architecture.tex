@@ -1,0 +1,47 @@
+\chapter{Solution design}
+
+\section{Cloud model and service boundaries}
+
+EventHub offers software as a service to organizer companies. Customers provision staff, inventory and branding on demand. HTTP access supports browser and mobile clients. Pooling the application and databases reduces idle cost. Queue-backed ticket generation can scale separately from HTTP traffic, and request counters make consumption measurable. The local Compose deployment demonstrates these boundaries on one host. Elastic scaling, multi-zone recovery and usage billing require infrastructure beyond the demonstration.
+
+The gateway owns access decisions and the organizer registry. Catalog owns event definitions and moderation. Booking owns availability and the order lifecycle. Payment isolates provider credentials and idempotent settlement. Notification owns delivery attempts. Reporting owns disposable queries. These boundaries isolate failure and change at the cost of more operating processes. A modular monolith would reduce startup costs for a smaller team.
+
+HTTP provides immediate answers for admission, discovery and seat reservations. Broker messages let ticket generation and reporting complete after the buyer's request. The gateway authenticates requests once and replaces user-supplied routing headers. Each service owns a PostgreSQL database. No business transaction spans databases. An outbox commits publication intent with the business change. Publisher confirms and consumer deduplication address redelivery.
+
+\section{Consistency and patterns}
+
+The State pattern rejects illegal order transitions during both execution and replay. Booking's repository and stream ports isolate the domain from PostgreSQL. Payment adapters isolate HTTP and the simulator. Decorators implement circuit breaking and pending fallback. Refund strategies convert the tenant's policy into an integer amount. The function runs only when a successful payment needs PDFs. Deterministic object keys make duplicate execution safe.
+
+Supabase Auth manages identity. The storage adapter supports private S3-compatible objects and the email adapter supports Resend. Local tests use GoTrue, mounted ticket files and simulated delivery. Cloud credentials, sender verification and hosted service availability remain deployment responsibilities.
+
+\section{Multi-tenancy extension}
+
+One attendee can purchase from many companies. Tenant-specific operations use the signed organizer role and an active membership. A hold resolves the tenant through Catalog. Transaction-local PostgreSQL policies limit reads and writes. Restricted buyer functions expose only owned records. Scoped SQL and forged-header tests guard separate boundaries. Schema-per-tenant would increase migration work. Dedicated databases per company would improve noisy-neighbor isolation at greater cost.
+
+Redis limits each organizer company to 600 authenticated organizer requests per minute and 5,000 writes per day. Hold requests allow 180 per buyer and 300 per company per minute. A company may request 10,000 seat units per daily window. These are first-use fixed windows. Rejected attempts can consume quota. Catalog and Booking still enforce actual capacity. A Redis failure returns 503 on protected paths.
+
+\clearpage\section{Twelve-factor review}
+
+\begingroup\small\singlespacing\renewcommand{\arraystretch}{1.24}
+\begin{longtable}{@{}P{39.04mm}P{117.11mm}@{}}
+\caption{How EventHub applies the twelve factors}\\
+\toprule\rowcolor{accent!10}\textbf{Factor} & \textbf{Implementation and operating limit}\\\midrule\endfirsthead
+\toprule\rowcolor{accent!10}\textbf{Factor} & \textbf{Implementation and operating limit}\\\midrule\endhead
+\bottomrule\endfoot
+Codebase & One Git repository versions services, migration jobs and contracts together.\\
+Dependencies & Pinned Python packages and npm lockfile define build inputs.\\
+Config & Generated local environment supplies credentials and ports. Production needs a secret manager.\\
+Backing services & Connection settings attach databases and providers. Some internal Compose DNS names remain fixed.\\
+Build, release, run & Images package code. Compose combines images and configuration at deployment.\\
+Processes & Durable state lives in stores. The process-local breaker resets on restart.\\
+Port binding & Uvicorn exposes HTTP. The browser enters through nginx.\\
+Concurrency & Separate web, worker and scheduler processes can be sized independently.\\
+Disposability & Retries tolerate worker restarts. In-flight work can repeat after interruption.\\
+Development parity & Postgre\allowbreak{}SQL and Rabbit\allowbreak{}MQ run locally and in integration tests. Provider adapters differ.\\
+Logs & HTTP records go to stdout with route and trace ID.\\
+Admin processes & Migrations, replay and seed scripts run separately from request handling.\\
+\end{longtable}\endgroup
+
+\section{Resilience, observability and migration}
+
+An unreachable payment provider leaves an order pending. Retrying with the same order identifier prevents a second capture. An ambiguous read timeout triggers compensation. A failed reversal can delay inventory reuse. The reporting journal, cancellation workflow and replay checks are described in Appendix C. ADRs 10 and 11 specify timing budgets and indicators. ADR 12 moves reads first, migrates inventory with Booking and cuts payment over last to contain financial risk.

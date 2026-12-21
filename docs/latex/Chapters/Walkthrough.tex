@@ -1,0 +1,213 @@
+\clearpage
+\section{Using EventHub}
+\subtitleline{A concert in Marrakech, from the first draft to the last scan}
+Studio Andalus plans a concert called \emph{Gnaoua Nights Andalus}. The organizer wants to sell twenty general admission tickets at 180 MAD each. This example follows the people who configure the event, approve it, buy tickets and admit visitors. The screenshots show the compiled React interface in Edge. The browser used synthetic API responses to illustrate each state. Chapter 5 reports separate tests against the running services.
+
+\subsection{Who can do what?}
+\begin{singlespace}
+\begin{tabularx}{\linewidth}{@{}P{39mm}X@{}}
+\toprule
+\rowcolor{accent!10}\textbf{User} & \textbf{Available actions}\\\midrule
+Visitor & Browse, filter, read details and save events on the current device.\\[4pt]
+Attendee & Reserve tickets, pay, retrieve PDFs, read notifications and cancel eligible orders across organizers.\\[4pt]
+Organizer administrator & Manage one company's events, staff, policies, sales and admissions.\\[4pt]
+Organizer staff & Work with events, sales and the scanner for the assigned company. Only the administrator can manage staff and settings.\\[4pt]
+Platform administrator & Onboard companies, review events across the platform and block or unblock accounts.\\
+\bottomrule
+\end{tabularx}
+\captionof{table}{Responsibilities and access boundaries}
+\end{singlespace}
+
+\begin{infobox}
+\textbf{Following the money.} The buyer first purchases two tickets for 360 MAD. A separate purchase of one ticket illustrates a 90 MAD partial refund. The original two tickets remain valid until they are used or the event is cancelled.
+\end{infobox}
+
+\clearpage
+\section{Platform administration}
+\subsection{Onboarding a company}
+The platform administrator opens \ui{New organization}. The company name identifies the organizer in the directory. A branding label belongs to that company, and the administrator credentials create the first person authorized to configure it. Registration as a regular attendee cannot grant this role.
+
+\screen{onboarding}{Creating the Studio Andalus organization}
+
+The gateway assigns a tenant identifier and records the administrator's membership. A failed identity-provider request rolls back the registry transaction. If the provider creates the identity but the database commit fails, that identity still lacks a valid organizer membership. This prevents a partially completed signup from granting access.
+
+\clearpage
+\subsection{Finding an organization}
+The \ui{Organizations} view lists companies independently of their events. The administrator can locate Studio Andalus alongside the seeded organizers and move from its directory entry to the associated catalog. This is particularly useful when several organizers use similar event names.
+
+\screen{organizations}{The platform directory after onboarding}
+
+The platform administrator selects an organization explicitly for moderation. An organizer administrator has no such choice. The gateway derives that person's organization from the signed identity and verifies a current membership. A manually supplied tenant header cannot move an organizer into another company's workspace.
+
+\clearpage
+\section{Organizer workspace}
+\subsection{Building the event and pricing admission}
+The organizer selects \ui{Create event}, enters the name, city, category, start time and description, then saves a draft. The editor shows the time zone used for entry. Once the draft exists, the organizer adds one or more ticket types, each with a name, price in dirhams and capacity.
+
+\screen{draft}{A draft with twenty general admission places at 180 MAD}
+
+The first ticket type sets a ceiling of twenty admissions. Adding a ticket type defines a product. It does not reserve any seats. The organizer can edit a draft or delete it before publication. After approval the definitions are fixed, so a later edit cannot silently change what an attendee has already purchased.
+
+\clearpage
+\subsection{Delegating admissions}
+The administrator opens \ui{Team} and provisions a staff account for the venue. A staff member signs in with an individual identity. The membership determines which company's tickets that person can scan.
+
+\screen{team}{Staff membership and account creation for one organizer}
+
+Staff can manage event operations and check sales, but cannot change company settings or grant access to colleagues. Removing a staff member revokes the membership. The gateway checks that membership on subsequent requests, so access can end even while the old session token has time remaining.
+
+\clearpage
+\subsection{Configuring fees, messages and refunds}
+In \ui{Settings}, the administrator sets a branding label, a percentage fee, the attendee refund policy and the enabled communication channels. Studio Andalus selects a 3\% fee, a 50\% partial refund and both email and SMS.
+
+\screen{settings}{Organization settings used in the worked example}
+
+Full, partial and zero refunds apply to eligible attendee cancellations. The partial strategy rounds half a centime upward. The fee is stored in basis points, so 3\% is represented by 300. The dashboard calculates ticket revenue after refunds and before platform fees. The demonstration does not transfer fees to a bank account.
+
+\clearpage
+\section{Moderation and account access}
+\subsection{Reviewing a draft}
+An administrator searches the catalog by title and can limit the list to an organizer. A draft remains private until approval. EventHub requires at least one ticket type before the draft can become public.
+
+\screen{review}{A platform administrator reviewing the concert before approval}
+
+Approval publishes the event and its ticket definitions through Catalog's outbox. The public listing becomes available after the catalog transaction commits. Reporting receives the capacity asynchronously. Separating those operations prevents a delayed dashboard update from blocking publication.
+
+\clearpage
+\subsection{Publication, suspension and removal}
+The published row identifies the organizer, shows the current state and presents the actions available in that state. Suspension temporarily hides the event from public discovery. A platform administrator can approve a suspended event again.
+
+\screen{admin}{Moderation controls after publication}
+
+Removal ends the event permanently. The cancellation record remains available to explain existing orders and financial adjustments. The organizer can also initiate cancellation from its own dashboard. In either case, the process manager releases outstanding reservations and requests full reversals for active paid orders. Earlier completed attendee cancellations keep the refund amount already recorded.
+
+\clearpage
+\subsection{Blocking and restoring a user}
+In \ui{Users}, the administrator searches for an account, inspects its role and applies a block. The action changes to \ui{Unblock} once the restriction is active. The example uses a synthetic buyer after the purchase and admission exercises.
+
+\screen{blocked}{A blocked account and the option to restore access}
+
+The gateway checks the block list for each protected request. A buyer who already signed in cannot keep using a blocked account through an old token. Unblocking restores eligibility for access subject to the usual role and membership rules. Blocking an account and cancelling an order are separate operations.
+
+\clearpage
+\section{Finding an event}
+\subsection{Exploring the public catalog}
+Visitors can browse without creating an account. The featured area introduces an upcoming event. Arrow buttons and position indicators move through the selection. \ui{View event} opens the selected event without losing the current browsing context.
+
+\screen{discover}{Event discovery with featured events, categories and filters}
+
+The event cards summarize the information needed to compare dates, locations and prices. The page initially limits the number of cards. \ui{Show more events} reveals additional results in groups of eight. Events whose start time has passed no longer appear among upcoming choices.
+
+\clearpage
+\subsection{Combining search and filters}
+Typing a keyword narrows the catalog. The example uses the term \emph{Jazz} to find a concert in Casablanca. A category, city or event date can further narrow the selection. Filter values travel in the page URL, which makes the current view easy to revisit.
+
+\screen{search}{A keyword search for Jazz by the Sea}
+
+When a combination yields no events, the interface offers \ui{Clear filters}. This resets the search so the visitor can try again. A catalog request failure has a separate retry action. The distinction helps a visitor decide whether to change a search or wait for the service to recover.
+
+\clearpage
+\subsection{Inspecting details}
+Opening a card brings the event description, location, date and ticket options into a dialog. The visitor can close it with the close control or the Escape key. \ui{Get tickets} begins the authenticated purchase path.
+
+\screen{details}{Inspecting an event before choosing tickets}
+
+A listed ticket price describes an offer. Other visitors may reserve the remaining places while the dialog is open. Booking therefore checks the current catalog state and remaining inventory when the visitor actually requests a reservation.
+
+\clearpage
+\subsection{Saving a shortlist}
+The heart on a card and the save action in the detail dialog both update the shortlist. In the example, a visitor filters by Sports and Taghazout, saves Atlantic Surf Open and opens \ui{Saved}.
+
+\screen{saved}{The saved-events view after shortlisting Atlantic Surf Open}
+
+Saved identifiers live in browser storage under a key associated with the active account or visitor. A page reload preserves the list on that browser. The list does not automatically follow the user to another device. Removing the last item gives the user a route back to discovery. Saving an event consumes no inventory.
+
+\clearpage
+\section{Attendee account and checkout}
+\subsection{Registration, login and logout}
+An attendee supplies an email address, a password of at least ten characters and a matching confirmation. A mismatch stops the form before submission. Existing attendees can sign in directly. Organizer and platform roles are provisioned separately.
+
+\screen{registration}{Attendee self-registration and password confirmation}
+
+The browser keeps the authenticated session in session storage. Reloading the page preserves it in that tab. Choosing \ui{Log out} clears the session. The same attendee identity can buy tickets from more than one company, while each order remains associated with the event's organizer.
+
+\clearpage
+\subsection{Choosing a ticket type and quantity}
+The buyer selects the concert and opens \ui{Get tickets}. The next screen pairs the event information with a ticket selector. The plus and minus controls change the number of admissions and recalculate the total before the buyer commits.
+
+\screen{reserve}{Two general admission tickets for a total of 360 MAD}
+
+Selecting \ui{Reserve for 10 minutes} asks Booking to hold two seats. The server reads the price from the published offer and performs a conditional inventory update. With twenty places initially available, a successful two-seat hold leaves eighteen available to other buyers. A conflicting request receives an availability error.
+
+\clearpage
+\subsection{Completing or releasing a reservation}
+The checkout page shows the time left on the hold. The buyer can confirm the purchase or release the reservation. A free ticket uses a confirmation action. A paid order displays the amount before payment.
+
+\screen{payment}{The reservation countdown and simulated payment selector}
+
+The local simulator offers success, decline, provider error and timeout. A successful submission first creates a pending payment. The screen follows the order while the worker processes it. A decline or provider error leads to seat release after compensation. A timeout can conceal a successful charge, so the worker reverses an uncertain payment before releasing the seats.
+
+\clearpage
+\subsection{Retrieving the issued tickets}
+Once the payment succeeds and the ticket function completes, the order displays one pass per admission. The buyer can download each PDF or copy its signed ticket code. The two passes in this example have different identities even though they share a single order.
+
+\screen{ticket}{A confirmed order with individually signed admission passes}
+
+Each QR payload binds the ticket identifier to the organizer. The PDF endpoint checks the buyer and the current order state. A saved PDF can survive cancellation on a phone, so admission also requires an online check of the current order and ticket.
+
+\clearpage
+\subsection{Returning to the wallet and reading messages}
+\ui{My tickets} combines purchases from every organizer for the signed-in buyer. The filters distinguish all orders, issued tickets and unexpired reservations. Selecting an order opens its current status and any available passes.
+
+\screen{wallet}{The attendee wallet with recent delivery records}
+
+The inbox links confirmations, reminders and cancellations to their orders. A reminder is scheduled 24 hours before the event when the booking precedes that cutoff. Cancelling suppresses outstanding reminders. In this environment, email and SMS both appear as simulated deliveries. A failed delivery retries independently of ticket issuance.
+
+\clearpage
+\subsection{Cancelling an unused order}
+For the refund example the attendee purchases one more ticket at 180 MAD. Before the event starts, the attendee opens the unused order, selects \ui{Cancel order} and reviews the amount in the confirmation dialog. If the organizer changed the policy after the page loaded, the gateway rejects the old quote and asks the buyer to review it again.
+
+\screen{refund}{A 90 MAD refund on a separate 180 MAD purchase}
+
+Under the partial policy the reversal returns 90 MAD, restores one place and invalidates the pass. Cancelling an order affects all its tickets. The buyer cannot cancel an order after one of its tickets has been scanned. An unpaid reservation can instead be released without a financial reversal.
+
+\clearpage
+\section{Sales and admission}
+\subsection{Reading the organizer dashboard}
+The dashboard aggregates remaining seats, tickets sold, check-ins and net ticket revenue for the active company. Each event row provides its own totals. The screenshot was taken after the original two-ticket purchase and before the separate refund example.
+
+\screen{organizer}{Organizer totals for the first two confirmed admissions}
+
+The original sale produces 360 MAD in revenue. After the later purchase and partial refund, the expected total is \(360+180-90=450\) MAD before platform fees. Two tickets remain active and eighteen places remain available. Reporting receives these changes asynchronously, so an immediate refresh may briefly show an earlier total.
+
+\clearpage
+\subsection{Mobile discovery and admission}
+\noindent\begin{minipage}[t]{.47\linewidth}\centering
+\includegraphics[height=119mm]{Screenshots/mobile.jpg}
+\captionof{figure}{Mobile event discovery}
+\end{minipage}\hfill
+\begin{minipage}[t]{.47\linewidth}\centering
+\includegraphics[height=119mm]{Screenshots/scan.jpg}
+\captionof{figure}{A decoded ticket awaiting confirmation}
+\end{minipage}
+
+\medskip
+A visitor can browse the same catalog on a phone. Venue staff use \ui{Check-in} from their organizer workspace. The scanner can read a camera feed, accept a QR image or take a pasted ticket code. The demonstration uses an uploaded image from the buyer's first pass.
+
+Reading the code fills the field. Staff must still choose \ui{Confirm check-in}. This separate action lets the operator check the ticket before using it and provides a fallback when camera permissions are unavailable.
+
+\clearpage
+\subsection{Accepting one scan and rejecting a duplicate}
+\noindent\begin{minipage}[t]{.47\linewidth}\centering
+\includegraphics[height=119mm]{Screenshots/admitted.jpg}
+\captionof{figure}{First admission accepted}
+\end{minipage}\hfill
+\begin{minipage}[t]{.47\linewidth}\centering
+\includegraphics[height=119mm]{Screenshots/scanner.jpg}
+\captionof{figure}{Repeat admission rejected}
+\end{minipage}
+
+\medskip
+Booking verifies the signature against the staff member's tenant and checks that the parent order is still valid. The first confirmation records a check-in event. Reusing the identical code produces \emph{Already checked in}. The second ticket in the original order can still admit another person.
+
+The same rule applies when two gates scan one pass simultaneously. Only one append can claim the next stream position. Chapter 5 reports the concurrent test, which exercises that race independently of the sequential browser demonstration.

@@ -1,0 +1,44 @@
+\chapter{Gateway interface}
+Public discovery and registration require no token. Other business routes require the authenticated role described in Chapter 4. Path variables in braces stand for identifiers or permitted actions. The generated OpenAPI files in \texttt{contracts/} specify required headers and response codes.
+
+\begingroup\small\singlespacing\renewcommand{\arraystretch}{1.24}
+\begin{longtable}{@{}P{21.46mm}P{85.85mm}P{45.99mm}@{}}
+\caption{Gateway routes and operations}\\
+\toprule\rowcolor{accent!10}\textbf{Method} & \textbf{Path} & \textbf{Operation}\\\midrule\endfirsthead
+\toprule\rowcolor{accent!10}\textbf{Method} & \textbf{Path} & \textbf{Operation}\\\midrule\endhead
+\bottomrule\endfoot
+POST & /\allowbreak{}api/\allowbreak{}auth/\allowbreak{}login & Login\\
+POST & /\allowbreak{}api/\allowbreak{}auth/\allowbreak{}register & Register\\
+POST & /\allowbreak{}api/\allowbreak{}check-in & Scan\\
+GET & /\allowbreak{}api/\allowbreak{}events & Events\\
+GET & /\allowbreak{}api/\allowbreak{}events/\allowbreak{}\{key\} & Public Detail\\
+POST & /\allowbreak{}api/\allowbreak{}holds & Hold\\
+GET & /\allowbreak{}api/\allowbreak{}me & Me\\
+GET & /\allowbreak{}api/\allowbreak{}moderation/\allowbreak{}tenants/\allowbreak{}\{tenant\}/\allowbreak{}events & Review\\
+POST & /\allowbreak{}api/\allowbreak{}moderation/\allowbreak{}tenants/\allowbreak{}\{tenant\}/\allowbreak{}events/\allowbreak{}\{key\}/\allowbreak{}\{action\} & Moderate\\
+GET & /\allowbreak{}api/\allowbreak{}moderation/\allowbreak{}users & Accounts\\
+PUT & /\allowbreak{}api/\allowbreak{}moderation/\allowbreak{}users/\allowbreak{}\{subject\}/\allowbreak{}block & Moderate User\\
+GET & /\allowbreak{}api/\allowbreak{}notifications & Messages\\
+GET & /\allowbreak{}api/\allowbreak{}orders & Orders\\
+GET & /\allowbreak{}api/\allowbreak{}orders/\allowbreak{}\{key\} & Status\\
+POST & /\allowbreak{}api/\allowbreak{}orders/\allowbreak{}\{key\}/\allowbreak{}cancel & Cancel\\
+POST & /\allowbreak{}api/\allowbreak{}orders/\allowbreak{}\{key\}/\allowbreak{}pay & Pay\\
+GET & /\allowbreak{}api/\allowbreak{}orders/\allowbreak{}\{key\}/\allowbreak{}tickets/\allowbreak{}\{ticket\}.pdf & Pdf\\
+GET & /\allowbreak{}api/\allowbreak{}tenant & Tenant\\
+PUT & /\allowbreak{}api/\allowbreak{}tenant/\allowbreak{}config & Configure\\
+GET & /\allowbreak{}api/\allowbreak{}tenant/\allowbreak{}events & Organizer Events\\
+POST & /\allowbreak{}api/\allowbreak{}tenant/\allowbreak{}events & Create\\
+DELETE & /\allowbreak{}api/\allowbreak{}tenant/\allowbreak{}events/\allowbreak{}\{key\} & Delete\\
+GET & /\allowbreak{}api/\allowbreak{}tenant/\allowbreak{}events/\allowbreak{}\{key\} & Read\\
+PUT & /\allowbreak{}api/\allowbreak{}tenant/\allowbreak{}events/\allowbreak{}\{key\} & Edit\\
+POST & /\allowbreak{}api/\allowbreak{}tenant/\allowbreak{}events/\allowbreak{}\{key\}/\allowbreak{}cancel & Cancel\\
+POST & /\allowbreak{}api/\allowbreak{}tenant/\allowbreak{}events/\allowbreak{}\{key\}/\allowbreak{}tickets & Ticket\\
+GET & /\allowbreak{}api/\allowbreak{}tenant/\allowbreak{}sales & Sales\\
+GET & /\allowbreak{}api/\allowbreak{}tenant/\allowbreak{}staff & Team\\
+POST & /\allowbreak{}api/\allowbreak{}tenant/\allowbreak{}staff & Staff\\
+DELETE & /\allowbreak{}api/\allowbreak{}tenant/\allowbreak{}staff/\allowbreak{}\{subject\} & Revoke\\
+GET & /\allowbreak{}api/\allowbreak{}tenants & Companies\\
+POST & /\allowbreak{}api/\allowbreak{}tenants & Onboard\\
+GET & /\allowbreak{}health & Health\\
+GET & /\allowbreak{}ready & Ready\\
+\end{longtable}\endgroup

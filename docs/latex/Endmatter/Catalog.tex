@@ -1,0 +1,48 @@
+\chapter{Messages and data ownership}
+All domain messages carry event\_id, tenant\_id, occurred\_at, event\_type, version and payload. The message UUID is stable across retries. Trace headers travel separately. Booking outbox payloads contain stream\_id, position and data. The examples below show the inner data, using short identifiers for readability. The operations example includes a complete envelope.
+
+\begingroup\small\singlespacing\renewcommand{\arraystretch}{1.24}
+\begin{longtable}{@{}P{37.61mm}P{18.05mm}P{40.62mm}P{54.16mm}@{}}
+\caption{Event catalog and sample payloads}\\
+\toprule\rowcolor{accent!10}\textbf{Name} & \textbf{Version} & \textbf{Producer to consumer} & \textbf{Data example}\\\midrule\endfirsthead
+\toprule\rowcolor{accent!10}\textbf{Name} & \textbf{Version} & \textbf{Producer to consumer} & \textbf{Data example}\\\midrule\endhead
+\bottomrule\endfoot
+Ticket\allowbreak{}Type\allowbreak{}Defined & 1 & Catalog to Booking relay & event\_\allowbreak{}id E, ticket with id T and capacity 80\\
+Event\allowbreak{}Published & 1 & Catalog via Booking to Reporting & event\_\allowbreak{}id E, event with tickets and start time\\
+Event\allowbreak{}Suspended & 1 & Catalog to Booking relay & event\_\allowbreak{}id E\\
+Event\allowbreak{}Cancelled & 1 & Catalog to Booking and Reporting & event\_\allowbreak{}id E, reason cancel\\
+Order\allowbreak{}Created & 1, 2 & Booking to order replay & attendee\_\allowbreak{}id B, ticket\_\allowbreak{}type\_\allowbreak{}id T, quantity 1, unit\_\allowbreak{}price\_\allowbreak{}minor 500, currency MAD. Version 1 uses unit\_\allowbreak{}price\_\allowbreak{}mad 5\\
+Seats\allowbreak{}Held & 1 & Booking to Reporting & event\_\allowbreak{}id E, expires\_\allowbreak{}at UTC timestamp\\
+Hold\allowbreak{}Expired & 1 & Booking to Reporting & empty\\
+Order\allowbreak{}Cancelled & 1 & Booking to Reporting and Notification & reason Event cancelled\\
+Payment\allowbreak{}Pending & 1 & Booking to dispatcher & mode success\\
+Payment\allowbreak{}Succeeded & 1 & Booking to ticket generator & quantity 2\\
+Compensation\allowbreak{}Requested & 1 & Booking to dispatcher & reason Event cancelled, refund\_\allowbreak{}minor 1000\\
+Tickets\allowbreak{}Generated & 1 & Function to Booking & stream\_\allowbreak{}id O, cause payment message ID\\
+Generation\allowbreak{}Failed & 1 & Function to Booking & stream\_\allowbreak{}id O, cause payment message ID\\
+Ticket\allowbreak{}Issued & 1 & Booking to ticket replay & order\_\allowbreak{}id O, ticket\_\allowbreak{}type\_\allowbreak{}id T\\
+Tickets\allowbreak{}Issued & 1 & Booking to Reporting and Notification & empty\\
+Ticket\allowbreak{}Checked\allowbreak{}In & 1 & Booking to Reporting & check\_\allowbreak{}in\_\allowbreak{}id C\\
+Seats\allowbreak{}Released & 1 & Booking to Reporting and Notification & refunded true, refund\_\allowbreak{}minor 1000, cancelled true\\
+\end{longtable}\endgroup
+
+Suspension and ticket definition are acknowledged without inventory changes. Booking validates current offers through Catalog at reservation time. The outbox also holds replay-only events. Retention and compaction require an operational policy.
+
+\diagram{catalog0}{Message flow across services}
+
+\section{Service data model}
+
+\begingroup\small\singlespacing\renewcommand{\arraystretch}{1.24}
+\begin{longtable}{@{}P{30.66mm}P{64.39mm}P{58.25mm}@{}}
+\caption{Records and consistency boundaries by service}\\
+\toprule\rowcolor{accent!10}\textbf{Owner} & \textbf{Main keys and relationships} & \textbf{Consistency boundary}\\\midrule\endfirsthead
+\toprule\rowcolor{accent!10}\textbf{Owner} & \textbf{Main keys and relationships} & \textbf{Consistency boundary}\\\midrule\endhead
+\bottomrule\endfoot
+Registry & tenants.id to memberships.tenant\_\allowbreak{}id, blocked\_\allowbreak{}users.subject & Tenant and membership checks within a scoped transaction\\
+Catalog & Tenant and event ID own a document containing ticket types and publication state & Document and outbox commit together\\
+Booking & tenant, stream and position identify a fact. Inventory keys ticket type. Holds join orders to inventory. Cancelled events fence allocation & Seat changes, events and outbox share a transaction\\
+Payment & tenant and order identify a single amount, mode, status and refund amount & Row lock serializes charge and reverse\\
+Notification & tenant, order, kind and channel identify delivery. Buyer selects inbox entries & Persist scheduled work before acknowledging input\\
+Reporting & Unique journal message ID. Tenant and catalog event key sales and checkpoint rows & Journal insert, projection and checkpoint commit together\\
+Ticket function & Object key derived from tenant and ticket & Repeated writes target the same artifact\\
+\end{longtable}\endgroup

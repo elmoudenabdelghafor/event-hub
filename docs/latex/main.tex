@@ -1,0 +1,40 @@
+% !TeX program = pdflatex
+\documentclass[12pt,a4paper,oneside]{book}
+\input{Packages}
+\newcommand{\student}{EL MOUDEN Abdelghafor}
+\newcommand{\instructor}{PR. Hassan Farsi}
+\newcommand{\programme}{INE3 SUD: Cloud \& IoT}
+\newcommand{\academicyear}{2026--2027}
+\hypersetup{pdftitle={EventHub -- Multi-tenant event management and ticketing},pdfauthor={EL MOUDEN Abdelghafor},pdfsubject={Cloud Application Development, INPT Rabat},pdfpagemode=UseOutlines}
+\begin{document}
+\selectlanguage{english}
+\hypersetup{pageanchor=false}
+\input{Frontmatter/Cover}
+\frontmatter
+\hypersetup{pageanchor=true}
+\input{Frontmatter/Abstracts}
+\begingroup
+\setstretch{1.10}\setlength{\parskip}{0pt}
+\tableofcontents
+\clearpage\phantomsection\addcontentsline{toc}{chapter}{List of Figures}\listoffigures
+\clearpage\phantomsection\addcontentsline{toc}{chapter}{List of Tables}\listoftables
+\endgroup
+\input{Frontmatter/Acronyms}
+\mainmatter
+\input{Chapters/Context}
+\input{Chapters/Requirements}
+\input{Chapters/Architecture}
+\input{Chapters/Implementation}
+\input{Chapters/Walkthrough}
+\input{Chapters/Validation}
+\input{Chapters/Discussion}
+\input{Chapters/Conclusion}
+\appendix\setstretch{1.22}
+\input{Endmatter/Installation}
+\input{Endmatter/Api}
+\input{Endmatter/Catalog}
+\input{Endmatter/Operations}
+\input{Endmatter/Decisions}
+\backmatter
+\input{Endmatter/References}
+\end{document}

@@ -1,0 +1,20 @@
+\chapter{Installation and demonstration}
+\section{Starting the local services}
+Use Python 3.11, Git and Docker Compose v2 with Linux containers. Run the following commands from the repository root with the Python virtual environment active.
+\begin{Verbatim}[fontsize=\small]
+python -m pip install -r requirements-dev.txt
+python scripts/local.py up
+python scripts/local.py seed
+\end{Verbatim}
+The launcher creates a private configuration file on first use. Keep the generated database credentials with the corresponding volumes. The seed command creates Rabat Live and Casa Arts with different policies. Their local administrator credentials are described in the repository README.
+
+Open \url{http://localhost:5173} to browse the site. The gateway exposes interactive API documentation at \url{http://localhost:8000/docs}. Open \url{http://localhost:16686} to inspect a trace.
+
+\section{Reproducing the checks}
+\begin{Verbatim}[fontsize=\small]
+python scripts/checks.py test-report
+python scripts/demo.py
+python scripts/load.py
+python scripts/local.py replay
+\end{Verbatim}
+The demonstration briefly stops the simulated payment service. Use an isolated stack and leave external delivery credentials unset. The load command runs k6 in Docker and replaces the local measurement file. Replay rebuilds the reporting tables without sending messages or charging a buyer. Stop the services with \texttt{python scripts/local.py down}.

@@ -1,0 +1,338 @@
+\chapter{Foundations and isolation}
+
+These decisions guide implementation. The Compose deployment implements these initial boundaries.
+
+\section{ADR-01 · Organizer -- tenancy}
+
+An organizer company owns its events, policies, staff and branding. Attendees have platform accounts because one person can buy across companies. Resolve the authorized company per operation. An attendee account alone grants no staff access. Platform administration requires explicit authorization and audit records.
+
+\section{ADR-02 · Pooled tenant -- data}
+
+Within each service database, tenant records carry tenant\_id. Use tenant-scoped keys and PostgreSQL row-level security with a restricted application role and forced policies. The database adapter sets tenant context locally inside each transaction. Missing context must deny access. Test pooled connection reuse.
+
+Pooling keeps migrations manageable but shares compute and increases the impact of policy mistakes. Separate schemas multiply migrations and require careful schema selection. Dedicated databases offer stronger isolation at a higher provisioning and connection cost. Reconsider dedicated databases for regulated tenants.
+
+\section{ADR-03 · -- Stack}
+
+Python and FastAPI support typed HTTP handlers and OpenAPI generation. PostgreSQL provides transactional outboxes, row policies and conditional inventory updates. RabbitMQ supports asynchronous delivery and dead letters. Redis will hold short-lived quota counters. OpenTelemetry propagates request context, Jaeger displays traces, Prometheus records service metrics and Grafana displays SLOs. Running this stack locally increases memory use, so measure startup during the clean-clone check.
+
+\section{ADR-04 · -- Ownership}
+
+Use one logical database and restricted login per service. Step 2 uses five local PostgreSQL containers to isolate storage and restarts at the cost of extra memory. Migrations provision restricted application logins. Catalog owns events and ticket definitions. Booking owns inventory, holds, orders, tickets and saga state. Payment owns attempts and refunds. Notification owns delivery records. Reporting owns disposable projections and checkpoints. The gateway owns the registry.
+
+Exchange versioned messages or use public APIs. No cross-service imports, SQL joins or shared domain objects. This permits independent changes at the cost of eventual consistency and explicit compensation.
+
+\clearpage
+
+\section{ADR-02 implementation · Registry -- isolation}
+
+The registry pools organizer records in two PostgreSQL tables. The registry-migrate job owns schema changes. It upgrades existing tables in place and records versions in registry\_migrations. The gateway uses a non-owner login without superuser privileges or BYPASSRLS and verifies row security is active at startup. The migration job exits after applying changes.
+
+\diagram{02-isolation0}{Resolving tenant identity for a database transaction}
+
+Onboarding uses a server-generated UUID after checking the platform role. Subsequent operations use signed tenant claims checked against membership. The PostgreSQL adapter uses parameterized set\_config with the local flag inside a top-level transaction. Both commit and rollback end the setting. NULLIF handles the empty value PostgreSQL may leave behind. Missing scope hides rows and prevents inserts. USING limits existing rows and WITH CHECK enforces ownership of inserted rows. See PostgreSQL row policies and transaction-local settings.
+
+This protects against missing SQL filters. A compromised application able to execute arbitrary SQL can change the custom setting. Keep credentials internal, validate identity before binding scope and use parameterized SQL. Global uniqueness of tenant names and subjects can disclose conflicts. The login can delete rows within its scope for local smoke cleanup. Revisit grants before deployment.
+
+Supabase owns identities. Each business service enforces its own tenant policies.
+
+\chapter{Orders, payments and inventory}
+
+\section{ADR-05 · Booking event -- store}
+
+\subsection{Decision}
+
+Booking owns one append-only PostgreSQL table for Order and Ticket streams. A stream is identified by a tenant UUID and stream UUID. The first event determines the aggregate type. The restricted booking\_app login can select and insert events within the current tenant. It cannot edit or delete history. A dedicated migration job owns schema changes.
+
+\begingroup\small\singlespacing\renewcommand{\arraystretch}{1.24}
+\begin{longtable}{@{}P{54.65mm}P{101.50mm}@{}}
+\caption{Persistent fields of a Booking event}\\
+\toprule\rowcolor{accent!10}\textbf{Field} & \textbf{Meaning}\\\midrule\endfirsthead
+\toprule\rowcolor{accent!10}\textbf{Field} & \textbf{Meaning}\\\midrule\endhead
+\bottomrule\endfoot
+tenant\_\allowbreak{}id, stream\_\allowbreak{}id, position & Unique stream position, starting at 1\\
+event\_\allowbreak{}id & Unique occurrence ID shared with the outbox message\\
+kind, schema\_\allowbreak{}version & Decoder selected for this occurrence\\
+payload & JSON facts needed for deterministic replay\\
+occurred\_\allowbreak{}at & UTC occurrence time, independent of ordering\\
+\end{longtable}\endgroup
+
+\subsection{Write and replay}
+
+The application loads records in position order, rejects gaps and invalid transitions, then validates the proposed changes against the caller's expected version. A new stream expects zero. The adapter checks the stored head and inserts consecutive positions. A primary key collision handles the race where two writers read the same head. The loser gets VersionConflict and must reload before deciding whether its command is still valid. A blind retry could duplicate a business operation.
+
+Each batch uses a savepoint inside the tenant transaction. The event and outbox message share the same ID and occurrence timestamp. Failure of any insert rolls back the entire batch. Booking includes inventory in the outer transaction. The relay uses publisher confirms and consumers deduplicate redeliveries.
+
+Full replay requires no snapshots or network calls. This keeps reconstruction simple for short histories but read cost grows with the stream. Measure replay costs before adding snapshots. A mutable order row would simplify current-state queries but require separate history and reconstruction logic. A dedicated event database would add infrastructure and complicate atomic writes with inventory.
+
+\subsection{Event catalog}
+
+The producer is Booking. The common envelope carries event\_id, tenant\_id, event\_type, version and occurred\_at. Its payload contains stream\_id, position and data. Consumers include Reporting and Notification. These are domain facts. Public booking, payment authorization and QR verification must enforce their own preconditions before writing facts.
+
+\begingroup\small\singlespacing\renewcommand{\arraystretch}{1.24}
+\begin{longtable}{@{}P{44.46mm}P{27.59mm}P{81.25mm}@{}}
+\caption{Event schema versions and payloads}\\
+\toprule\rowcolor{accent!10}\textbf{Event} & \textbf{Schema} & \textbf{Data}\\\midrule\endfirsthead
+\toprule\rowcolor{accent!10}\textbf{Event} & \textbf{Schema} & \textbf{Data}\\\midrule\endhead
+\bottomrule\endfoot
+Order\allowbreak{}Created & 1, historical & attendee\_\allowbreak{}id, ticket\_\allowbreak{}type\_\allowbreak{}id, quantity, unit\_\allowbreak{}price\_\allowbreak{}mad in whole dirhams\\
+Order\allowbreak{}Created & 2, current & attendee\_\allowbreak{}id, ticket\_\allowbreak{}type\_\allowbreak{}id, quantity, unit\_\allowbreak{}price\_\allowbreak{}minor in centimes, currency MAD\\
+Order\allowbreak{}Cancelled & 1 & reason\\
+Ticket\allowbreak{}Issued & 1 & order\_\allowbreak{}id, ticket\_\allowbreak{}type\_\allowbreak{}id\\
+Ticket\allowbreak{}Checked\allowbreak{}In & 1 & check\_\allowbreak{}in\_\allowbreak{}id\\
+\end{longtable}\endgroup
+
+An old order for two seats at 85 MAD each replays as two seats at 8500 centimes each. The decoder transforms a copy in memory, preserving stored v1 data. Unknown versions fail explicitly. Stream position and schema version advance independently.
+
+\subsection{Verification}
+
+Run \texttt{docker\ compose\ run\ -\/-rm\ -\/-build\ booking-replay} after local startup. The demo creates synthetic histories under a random tenant, reloads them and compares both reconstructed states. It rolls back before exit. The integration suite additionally verifies reconstruction after commit, a stale write, competing writers, isolation, rollback and preservation of v1 records.
+
+\clearpage
+
+\section{ADR-06 · Booking orchestrates payment and ticket -- delivery}
+
+Booking owns the order, inventory and ticket streams. Payment owns one simulated ledger row per tenant and order. A stateless function produces a PDF with a signed QR for each admission. Keeping coordination in Booking makes expiry, compensation and terminal order state inspectable by replay. Choreography would distribute these decisions across payment, generation and inventory consumers.
+
+\subsection{State and transaction boundaries}
+
+The gateway derives the attendee from authentication. A lookup restricted by order and attendee resolves the tenant. The amount is calculated from the order stream. Only the local simulation accepts a payment mode. There is no card data or external money transfer.
+
+\diagram{06-saga0}{From payment request to ticket delivery}
+
+The worker claims outbox rows using row locks. PaymentPending and CompensationRequested are local commands. PaymentSucceeded travels through the durable eventhub.tickets topic exchange. The worker marks a row dispatched only after handling or broker confirmation. The operations relay forwards selected facts to Reporting and Notification. The checkout worker polls every 300 ms when idle. The function confirms a result before acknowledging its trigger. The worker acknowledges a result after committing the database transaction.
+
+The provider port supports charge and reverse. Payment serializes requests using the ledger primary key and row lock. A repeated request with the same order and amount returns the same outcome. Different parameters conflict. Reversing before charging records a void that prevents a delayed request from charging the customer. A real provider would also need external idempotency and reconciliation.
+
+\subsection{Compensation}
+
+\diagram{06-saga1}{Compensation after an unsuccessful checkout}
+
+The original ten-minute deadline applies through payment. Checkout excludes a hold from the ordinary expiry worker under the same database lock. The saga handles expired pending payments and allows two minutes after capture for generation. When a payment outcome is ambiguous, inventory remains reserved until reversal confirms. Failed reversal work stays pending. A broker or worker outage delays recovery. ADR 10 defines bounded backoff and circuit breaking. Operations dashboards expose the circuit state.
+
+The invariant is eventual. Paid is transient. A settled success has one ticket per seat. A settled failure has no issued tickets and a void or refund. A failed or abandoned generation can leave private, inaccessible files. Add lifecycle cleanup before production.
+
+\subsection{Why a function}
+
+Generation has a finite input, deterministic ticket keys and no process-local state. A payment triggers bounded work for up to 100 admissions. An on-demand function can scale with bursts without keeping a separate HTTP server alive. The local RabbitMQ runner emulates a trigger and remains running. Hosted FaaS deployment, cold-start measurements and cloud storage verification are pending.
+
+The function derives each ticket ID from order ID and seat index. Redelivery writes the same object keys. A result must reference the current payment event and find an order still in Paid. Late or duplicate results do not issue a second set. The QR signs the version, tenant UUID and ticket UUID with HMAC-SHA256. The scanner uses the logged-in organizer's tenant. A valid signature alone cannot grant admission. The ticket stream must exist and accept a single TicketCheckedIn at the expected version.
+
+\subsection{Message additions}
+
+All entries use schema v1. Booking events carry stream\_id, position and data inside the versioned envelope. Generation results carry stream\_id and cause, the original payment event UUID. Trace context travels in AMQP headers.
+
+\begingroup\small\singlespacing\renewcommand{\arraystretch}{1.24}
+\begin{longtable}{@{}P{22.57mm}P{49.65mm}P{42.13mm}P{36.11mm}@{}}
+\caption{Saga messages and their consumers}\\
+\toprule\rowcolor{accent!10}\textbf{Producer} & \textbf{Message} & \textbf{Data} & \textbf{Consumer}\\\midrule\endfirsthead
+\toprule\rowcolor{accent!10}\textbf{Producer} & \textbf{Message} & \textbf{Data} & \textbf{Consumer}\\\midrule\endhead
+\bottomrule\endfoot
+Booking & Payment\allowbreak{}Pending & mode & Saga worker\\
+Booking & Payment\allowbreak{}Succeeded & quantity & Ticket generator\\
+Function & Tickets\allowbreak{}Generated or Generation\allowbreak{}Failed & stream\_\allowbreak{}id, cause & Saga worker\\
+Booking & Compensation\allowbreak{}Requested & reason, optional refund\_\allowbreak{}minor & Saga worker\\
+Booking & Seats\allowbreak{}Released & refunded, refund\_\allowbreak{}minor, cancelled & Reporting and Notification\\
+Booking & Tickets\allowbreak{}Issued & empty & Notification and Reporting\\
+\end{longtable}\endgroup
+
+The private storage adapter writes one PDF per admission to tenant UUID / ticket UUID.pdf. Local development mounts a named Docker volume read-only in Booking and writable in the generator. A preconfigured private S3-compatible bucket can replace the volume. Keep signing keys stable across restarts. Rotation needs a key identifier and a verification window for outstanding tickets.
+
+\clearpage
+
+\section{ADR-07 · Inventory and expiring seat -- holds}
+
+\subsection{Decision}
+
+Booking owns available capacity. PostgreSQL stores a current counter per tenant and ticket type. Replaying all orders before each sale would make a popular ticket progressively more expensive to reserve. A Redis Lua script could atomically decrement a counter, but coordinating that change with PostgreSQL order history and the outbox would require separate recovery logic.
+
+The gateway accepts attendee tokens and forwards only the authenticated subject and validated IDs and quantity. Booking fetches the current public event from Catalog, checks the start time and ticket type, and uses Catalog's tenant, capacity and integer price. Ticket definitions are immutable after approval. This synchronous check avoids relying on the readiness of the Catalog queue consumer. Catalog unavailability blocks new holds. Cancellation can race an in-flight lookup, so cancellation processing must reconcile outstanding orders in the refund work package.
+
+\subsection{Transaction}
+
+\begin{enumerate}
+
+\def\labelenumi{\arabic{enumi}.}
+
+\tightlist
+
+\item
+
+  Lazily insert inventory from the published ticket definition. A tenant-scoped primary key and ON CONFLICT DO NOTHING prevent replenishment on subsequent requests.
+
+\item
+
+  Decrement availability only when the matching row still has enough seats. PostgreSQL serializes conflicting updates on that row. A zero-row result becomes HTTP 409.
+
+\item
+
+  Store a hold with a database-generated deadline ten minutes ahead. Append OrderCreated and SeatsHeld to the order stream and enqueue both messages in the same transaction. Any failure rolls the counter back too.
+
+\item
+
+  Return the order ID, expiry time, quantity, total in minor units and currency. A hold is provisional. Retrying a successful POST creates a separate order. Do not automatically retry ambiguous responses.
+
+\end{enumerate}
+
+\subsection{Expiry}
+
+A worker polls every five seconds. A fixed security-definer query exposes only tenant IDs with overdue holds. The restricted Booking role processes up to 100 rows per tenant per pass under RLS. Row locks with SKIP LOCKED let workers share the work. The worker restores capacity, records released\_at and appends HoldExpired and its outbox row atomically. Repeated scans ignore released rows. Recovery after downtime happens at the next sweep. Under load, actual capacity release can lag the deadline.
+
+SeatsHeld v1 contains the Catalog event ID and ISO expiry time. HoldExpired v1 has an empty data object. Both reuse the order stream identifier. Payment confirmation and the race between payment and expiry belong to the saga step. Until then every successful hold expires.
+
+\subsection{Verification}
+
+The integration test sends 100 concurrent in-process HTTP requests to Booking with an immutable Catalog fixture and ten available seats. It verifies exact status counts, the database counter, event and outbox counts, and deadline bounds. It advances the test deadlines in disposable PostgreSQL, races two workers and replays each expired order. A separate test forces an outer transaction failure to verify inventory rollback.
+
+\chapter{Search and service providers}
+
+\section{ADR-08 · Catalog search and -- lifecycle}
+
+\subsection{Decision}
+
+Keep the searchable event document in the Catalog database. A stored tsvector covers title and description. A GIN index supports PostgreSQL websearch\_to\_tsquery with the simple configuration. City and category match case-insensitively. The day filter uses UTC. Pagination orders by start time and UUID. Search results respect the same row policies as event detail. Publication, suspension and cancellation change visibility at commit.
+
+Elasticsearch could add language analyzers, typo tolerance and independent scaling. It would also require another deployment, index synchronization and a strategy for hiding suspended events during replication lag. Revisit this choice if measured latency or search quality demands it. The simple configuration offers no stemming or fuzzy matching.
+
+\subsection{Boundaries}
+
+\diagram{08-search0}{Catalog commands and repository boundaries}
+
+Draft fields may change and ticket types may be added before approval. A ticket type belongs to a single event. Store it in the event document and lock the row for changes. Booking will own mutable seat availability. The platform approves a draft with at least one ticket type, can suspend it, and can approve it again. Only drafts can be hard-deleted. Removal cancels an event and retains its history. Cancellation is terminal. An administrator selects a tenant explicitly for moderation. Ordinary organizer requests always use the signed tenant.
+
+The gateway handles user blocking because it owns the identity registry. Blocked users lose authenticated API access on the next request, including with existing tokens. Public browsing remains available. The local provider can still issue credentials. The internal Catalog key protects scoped routes on the Compose network. Use transport security and workload identity before exposing service traffic outside the local environment.
+
+\subsection{Messages}
+
+The API writes event data and outbox rows inside one transaction. A separate relay has access only to the outbox. It sends persistent JSON with publisher confirmation to the durable topic exchange \texttt{eventhub.catalog}, routing by type. The durable \texttt{booking.catalog} queue binds all keys for the upcoming Booking consumer. Additional consumers need separate queues. A relay crash after confirmation may duplicate a delivery. Deduplicate by envelope event\_id, distinct from the Catalog entity ID in payload.event\_id.
+
+\begingroup\small\singlespacing\renewcommand{\arraystretch}{1.24}
+\begin{longtable}{@{}P{45.13mm}P{22.57mm}P{42.13mm}P{40.62mm}@{}}
+\caption{Catalog lifecycle messages}\\
+\toprule\rowcolor{accent!10}\textbf{Routing key} & \textbf{Version} & \textbf{Trigger} & \textbf{Payload fields}\\\midrule\endfirsthead
+\toprule\rowcolor{accent!10}\textbf{Routing key} & \textbf{Version} & \textbf{Trigger} & \textbf{Payload fields}\\\midrule\endhead
+\bottomrule\endfoot
+Ticket\allowbreak{}Type\allowbreak{}Defined & 1 & First approval, once per ticket type & event\_\allowbreak{}id, ticket\\
+Event\allowbreak{}Published & 1 & Approval or restoration & event\_\allowbreak{}id, event\\
+Event\allowbreak{}Suspended & 1 & Platform suspension & event\_\allowbreak{}id\\
+Event\allowbreak{}Cancelled & 1 & Organizer cancellation or moderator removal & event\_\allowbreak{}id, reason\\
+\end{longtable}\endgroup
+
+Example of a cancellation message from Catalog for the Booking consumer. Trace context travels via AMQP headers.
+
+\begin{Verbatim}[fontsize=\scriptsize]
+{
+  "event_id": "95db95c9-89d5-41a4-a0b8-2d72e3af253f",
+  "tenant_id": "10a50995-d9b9-493a-aa61-7e32f62292cc",
+  "event_type": "EventCancelled",
+  "version": 1,
+  "occurred_at": "2026-12-17T20:00:00Z",
+  "payload": {"event_id": "46a00ec9-847f-4d50-8776-73187ff6f924", "reason": "cancel"}
+}
+\end{Verbatim}
+
+\clearpage
+
+\section{ADR-09 · Identity, tenant ownership and cloud -- services}
+
+17 December 2026 · Accepted for local development. Hosted deployment remains pending.
+
+\subsection{Identity and tenancy}
+
+Use Supabase Auth for password handling and token issuance. The local Compose environment runs its GoTrue server and dedicated PostgreSQL database. This gives a reproducible demo without external accounts or email delivery. Supabase Auth is the proposed hosted identity BaaS. Local development uses a shared signing key to simplify bootstrap. A compromised gateway could issue arbitrary tokens. Before hosted use, switch to the project's asymmetric verification keys and separate the provisioning credential from token verification.
+
+The gateway owns the identity registry in its own PostgreSQL database. Keep one organizer membership per subject for the first release. Attendees and platform administrators have platform-wide identities. Onboarding creates a new administrator account. Existing email addresses cannot be assigned a second role. A future membership switcher would require token reissuance and an explicit authorization check.
+
+Read role and tenant from signed app\_metadata and require a matching membership for organizer operations. Ignore user\_metadata, request tenant headers and body identifiers. See Supabase JWTs and Supabase metadata guidance. Public catalog browsing carries no tenant. Catalog trusts the internal network boundary for now. Network isolation and service authentication need review before deployment.
+
+Registry writes share a transaction. A provider failure rolls back the registry insert. If the provider creates a user but the registry commit fails, the account has no matching membership and cannot access tenant data. Operators must reconcile such accounts before retrying. Migration jobs use owner credentials. The business APIs use restricted roles with row-level security.
+
+\subsection{Remaining service choices}
+
+\begin{itemize}
+
+\tightlist
+
+\item
+
+  S3-compatible storage for private ticket PDFs and QR codes. Booking checks ownership before serving a download. The trade-off is dependence on provider access policies.
+
+\item
+
+  Resend for transactional email. Its HTTP API fits a notification adapter. Delivery still requires sender verification and asynchronous failure handling.
+
+\item
+
+  AWS Lambda with a Python handler for ticket generation. Bursty issuance benefits from per-invocation scaling. Package size, cold starts and duplicate deliveries require measurement and idempotent processing. Use the same handler from a local RabbitMQ runner.
+
+\end{itemize}
+
+The local deployment uses mounted storage, simulated messages and a RabbitMQ function runner.
+
+\chapter{Recovery, measurements and migration}
+
+\section{ADR 10 · Payment outage -- policy}
+
+A single dispatcher decorates the HTTP PaymentPort with CircuitBreaker and PendingFallback. Three consecutive connection failures open the circuit for eight seconds. One half-open call probes recovery. A reachable provider closes the circuit. Each deferred outbox entry keeps its original order ID and trace headers. PostgreSQL persists retry\_at and attempt count. Equal jitter spreads retries from half the exponential ceiling to its full value, starting at one second and capped at 15 seconds. Deferred work releases the hold lock between attempts. New work can proceed while an older message waits.
+
+Charge calls have a one-second HTTP timeout per phase. Reversal calls have five seconds. A read timeout can mask a committed charge, so Booking compensates uncertain outcomes. The simulator's explicit 5xx mode also exercises compensation. Failure to connect leaves PaymentPending until the hold deadline. After that, recovery requests a reversal to prevent late capture. Failed reversals remain durable. This favors consistency over immediate inventory reuse. Circuit state is process-local and resets on restart. Retry deadlines survive restarts.
+
+Run python scripts/outage.py against an idle local stack. It stops only the simulator, submits an order, checks the open gauge and pending state, restores Payment in a finally block and verifies automatic issuance.
+
+\clearpage
+
+\section{ADR 11 · Measurement -- contract}
+
+Measure each tenant and phase separately. The baseline is ten single-seat journeys per tenant with one virtual user each. The flash phase has thirty journeys on A with six virtual users and ten on B with one. Each window spans that phase's completed iterations. Capacity exceeds demand. Use valid synthetic accounts and successful payment mode. Include timeouts as failures and latency samples. Exclude explicit user declines from payment success. Never exclude technical errors.
+
+\begingroup\small\singlespacing\renewcommand{\arraystretch}{1.24}
+\begin{longtable}{@{}P{38.33mm}P{30.66mm}P{84.31mm}@{}}
+\caption{Scope of each service indicator}\\
+\toprule\rowcolor{accent!10}\textbf{Indicator} & \textbf{Target} & \textbf{Boundary}\\\midrule\endfirsthead
+\toprule\rowcolor{accent!10}\textbf{Indicator} & \textbf{Target} & \textbf{Boundary}\\\midrule\endhead
+\bottomrule\endfoot
+Booking success & >= 99\% & HTTP 201 holds divided by attempted holds\\
+Booking p95 & <= 1500 ms & Gateway hold request including transport\\
+Payment success & >= 99\% & Orders reaching Tickets\allowbreak{}Issued divided by eligible payment attempts\\
+Payment p95 & <= 10000 ms & Pay submission through first observed issuance or failure, including polling\\
+\end{longtable}\endgroup
+
+Use the nearest-rank percentile on raw k6 samples. These short windows test local operation. Ten requests have coarse success resolution and cannot establish monthly reliability. Prometheus uses five-minute rolling HTTP rates and histogram estimates for diagnosis. Acceptance uses the client observations because HTTP 202 alone says nothing about eventual issuance.
+
+Record service, route template, method, status and sixteen tenant buckets plus unscoped traffic. Hash buckets limit time-series growth and can collide. Separate synthetic tenant labels in the load driver distinguish the two cohorts. Trace IDs belong in logs only. Readiness probes the service database. Health checks process liveness.
+
+\clearpage
+
+\section{ADR 12 · Incremental -- extraction}
+
+Use a Strangler Fig gateway to move a legacy ticketing installation one capability at a time. Maintain one authoritative writer per entity. Route by tenant cohort, observe error budgets, then expand the cohort. Avoid parallel charges or email sends during shadow comparisons.
+
+\begin{enumerate}
+
+\def\labelenumi{\arabic{enumi}.}
+
+\tightlist
+
+\item
+
+  Establish the gateway and identity mapping first. Preserve legacy buyer and tenant identifiers, validate membership and test denial across tenants before routing writes.
+
+\item
+
+  Extract public catalog search. Backfill events from a consistent snapshot, follow the change stream, compare listings, then move catalog writes. Discovery has no payment side effects.
+
+\item
+
+  Feed notification and reporting from the legacy outbox. Compare read-model hashes and counts. Keep external sends disabled until the original sender is drained.
+
+\item
+
+  Move Booking and inventory together at a sales pause per event. Drain open holds, import order history with original IDs, reconcile available seats and compare aggregate versions. Splitting seat allocation between two owners would risk overselling.
+
+\item
+
+  Cut over Payment behind PaymentPort with the existing order idempotency keys. Reconcile captured and refunded totals before enabling the ticket function. Keep the old QR verifier for unexpired legacy tickets.
+
+\end{enumerate}
+
+Rollback read traffic at the gateway. After write ownership changes, fence the new writer, reconcile and copy the delta before moving traffic back. If reconciliation fails, pause sales and repair forward. Retire legacy tables after the refund window and retention review. This is a proposed migration from a hypothetical monolith. EventHub itself was developed service by service.

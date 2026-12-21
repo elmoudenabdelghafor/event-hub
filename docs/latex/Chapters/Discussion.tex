@@ -1,0 +1,11 @@
+\chapter{Critical discussion}
+
+All nine Prometheus targets were reachable. The three recording rules reported healthy and Grafana loaded six panels. A process can still answer HTTP when its consumer is disconnected. The operational dashboard should include queue backlog and oldest pending age before production use.
+
+A clean clone used isolated credentials, ports and empty database volumes on the same development machine. Startup and the full rehearsal passed. This tests reproducibility on the existing Docker host. An independent machine and live managed providers remain unverified.
+
+The strongest result is the repeatable consistency check under contention and redelivery. The largest gap is sustained operating evidence. A single local PostgreSQL host does not model regional failures. Reporting recomputes an event's history for each delivery. At scale, incremental order projections would reduce repeated reads. The journal can reproduce received facts but cannot reveal a missing upstream event.
+
+A remote request inside a hold transaction increases lock duration. A future revision could persist a claim and reconcile its outcome outside the transaction. That introduces abandoned claims and requires an explicit recovery lease. Worker readiness should eventually include queue lag and consumer progress. Health today checks liveness and database readiness separately. Quotas reduce abuse but cannot guarantee fairness across pooled tenants.
+
+Before public deployment, replace shared internal credentials with rotated workload identities, require verified email, remove simulated payment controls, protect telemetry endpoints, configure TLS and test backups. Synthetic dashboards and traces are safe for a local demonstration only. Review retention of buyer identifiers, ticket files and messages before storing real attendee data.

@@ -1,0 +1,49 @@
+\chapter{Validation}
+
+\section{Test strategy and architecture fitness extension}
+
+Pure tests exercise state, refund arithmetic and breaker timing. Testcontainers runs PostgreSQL and RabbitMQ integration cases. OpenAPI drift tests compare six exported contracts. The four import contracts enforce service independence, inward layering, shared-library independence and domain isolation. A negative test injects a forbidden import into a temporary package copy and requires the linter to reject it. Static imports cannot detect a misrouted HTTP call, so the live walkthrough checks service behavior.
+
+\begingroup\small\singlespacing\renewcommand{\arraystretch}{1.24}
+\begin{longtable}{@{}P{37.63mm}P{15.92mm}P{23.16mm}P{21.71mm}P{20.27mm}P{26.05mm}@{}}
+\caption{Backend results by test group}\\
+\toprule\rowcolor{accent!10}\textbf{Level} & \textbf{Run} & \textbf{Failures} & \textbf{Errors} & \textbf{Skips} & \textbf{Result}\\\midrule\endfirsthead
+\toprule\rowcolor{accent!10}\textbf{Level} & \textbf{Run} & \textbf{Failures} & \textbf{Errors} & \textbf{Skips} & \textbf{Result}\\\midrule\endhead
+\bottomrule\endfoot
+unit & 5 & 0 & 0 & 0 & PASS\\
+catalog & 5 & 0 & 0 & 0 & PASS\\
+booking & 5 & 0 & 0 & 0 & PASS\\
+operations & 7 & 0 & 0 & 0 & PASS\\
+checkout & 7 & 0 & 0 & 0 & PASS\\
+identity & 5 & 0 & 0 & 0 & PASS\\
+architecture & 5 & 0 & 0 & 0 & PASS\\
+http & 2 & 0 & 0 & 0 & PASS\\
+integration & 18 & 0 & 0 & 0 & PASS\\
+\end{longtable}\endgroup
+
+All 59 backend tests passed. All six Edge browser workflows passed, including registration and organizer onboarding through QR admission. The inventory race produced ten accepted holds and ninety rejections against ten seats. Expiry restored ten seats once. Concurrent check-in returned one 200 and one 409. A cancellation test retried a ten-order batch and observed ten reversals. The local outage stopped Payment, observed an open circuit and PaymentPending, then observed TicketsIssued after automatic recovery. Replay compared ordered sales and checkpoints under a journal lock. Three rehearsals compared identical before and after hashes. The last SHA-256 digest began with 0cc184f77189. Exact hashes are in the evidence register.
+
+\section{Measured service levels}
+
+k6 issued a baseline with one virtual user per company. The flash phase used six for A and one for B. The workload used valid paid purchases and had no user declines. Latency is nearest-rank p95 in milliseconds. Payment includes polling until the ticket was observed. Each row covers all attempts in that tenant and phase.
+
+\begingroup\small\singlespacing\renewcommand{\arraystretch}{1.24}
+\begin{longtable}{@{}P{24.61mm}P{20.27mm}P{26.05mm}P{23.16mm}P{27.50mm}P{23.16mm}@{}}
+\caption{Results by tenant and phase, with p95 in milliseconds}\\
+\toprule\rowcolor{accent!10}\textbf{Window} & \textbf{Attempts} & \textbf{Booking success} & \textbf{Booking p95} & \textbf{Payment success} & \textbf{Payment p95}\\\midrule\endfirsthead
+\toprule\rowcolor{accent!10}\textbf{Window} & \textbf{Attempts} & \textbf{Booking success} & \textbf{Booking p95} & \textbf{Payment success} & \textbf{Payment p95}\\\midrule\endhead
+\bottomrule\endfoot
+Target &  & 99\% or more & 1500 or less & 99\% or more & 10000 or less\\
+Baseline A & 10 & 100\% & 435 & 100\% & 1223\\
+Baseline B & 10 & 100\% & 346 & 100\% & 1227\\
+Flash A & 30 & 100\% & 689 & 100\% & 1872\\
+Flash B & 10 & 100\% & 690 & 100\% & 1100\\
+\end{longtable}\endgroup
+
+All four thresholds held in both phases. B's booking p95 almost doubled during A's burst. The shared gateway, broker and host are plausible sources of contention. The run does not establish causality. With ten samples, nearest-rank p95 is the maximum. These observations provide limited evidence for long-running availability.
+
+\clearpage\section{Distributed trace}
+
+\begin{center}\includegraphics[width=\linewidth]{Screenshots/trace.png}\captionof{figure}{Jaeger timeline of a booking across eight services}\end{center}
+
+The recorded trace contains 21 spans across eight services. A synthetic journey carried the same trace ID through public discovery, reservation, payment, the broker consumer and ticket generation. The checkout harness verifies the service set through Jaeger's API.

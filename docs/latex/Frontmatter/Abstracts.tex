@@ -1,0 +1,21 @@
+\begin{otherlanguage}{french}
+\chapter{Résumé}
+Deux participants peuvent tenter de réserver la dernière place d'un concert au même instant. Une autre difficulté survient lorsque le paiement aboutit mais que le service de billetterie ne reçoit aucune réponse. EventHub traite ces deux situations dans une plateforme commune à plusieurs organisateurs. Chaque entreprise garde la maîtrise de ses événements, de ses équipes et de ses règles de remboursement. Le participant utilise un seul compte pour tous ses achats.
+
+La plateforme associe une interface React à une passerelle FastAPI et à cinq services métier. PostgreSQL garantit la cohérence des réservations et isole les données de chaque entreprise. RabbitMQ transmet les événements de paiement à une fonction qui génère les billets PDF munis d'un code QR signé. Les organisateurs suivent les ventes, les places disponibles et les entrées à partir de projections que le système peut reconstruire.
+
+Lors d'un essai portant sur dix places, cent demandes simultanées ont produit exactement dix réservations. Pendant une interruption du simulateur de paiement, la commande est restée en attente. Après le redémarrage, le traitement a repris sans nouvelle action de l'acheteur. Les soixante parcours de l'essai de charge ont abouti. Ces résultats concernent un environnement Docker local. La disponibilité des prestataires hébergés et le comportement sous charge prolongée restent à évaluer.
+
+\medskip\noindent\textbf{Mots-clés}\quad Billetterie, architecture hexagonale, isolation des données, saga, traçage distribué, cohérence éventuelle.
+\end{otherlanguage}
+
+\chapter{Abstract}
+A buyer who pays for the last seat at a concert expects a usable ticket. The organizer needs an accurate seat count, and the staff member at the door must be able to reject a second scan. EventHub connects those decisions across a shared platform while keeping each organizer's data and policies separate.
+
+A React application presents four role-specific workspaces. A FastAPI gateway resolves identities, and five services own the event catalog, bookings, payments, notifications and reporting. Booking records changes to orders and tickets as a sequence of facts. An atomic inventory update protects the last seat. A background process coordinates payment and ticket generation, including recovery when a response is lost.
+
+The evaluation combined API, browser and database tests with a local workload and an interrupted payment. Ten of one hundred concurrent requests secured the ten available seats. Only one of two simultaneous scans succeeded. In the load experiment, every purchase completed, although the observing organizer's 95th percentile booking time rose from 346 to 690 milliseconds during the other organizer's burst.
+
+The report follows a worked example from draft creation to admission and refund. It distinguishes the behavior verified on a local Docker host from deployment assumptions that still need testing with live providers.
+
+\medskip\noindent\textbf{Keywords}\quad Ticketing, multi-tenancy, event sourcing, distributed tracing, payment recovery, cloud applications.

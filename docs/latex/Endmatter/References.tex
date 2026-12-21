@@ -1,0 +1,14 @@
+\chapter{References and evidence}
+\section*{Project materials}
+The following primary sources accompany this report in the \href{https://github.com/elmoudenabdelghafor/event-hub}{EventHub repository}. The report distinguishes the live browser interface from simulated financial transactions and local notification delivery.
+
+\begin{enumerate}[itemsep=5pt]
+\item \textit{Cloud Application Development assessment checklist}. Scope, deliverables and acceptance gates. \path{docs/checklist.txt}
+\item \textit{EventHub architecture decisions}. ADRs 01--12 on tenant isolation, storage, communication, resilience, measurement and migration. \path{docs/adr/}
+\item \textit{Test and rehearsal records}. Backend counts, trace identifiers, repeatable demonstrations and projection hashes. \path{docs/test-results.md} and \path{docs/evidence.md}
+\item \textit{Two-tenant workload}. k6 scenarios and per-tenant observations. \path{scripts/journeys.js} and \path{docs/load-results.json}
+\item \textit{Application contracts}. Public and internal OpenAPI snapshots in \path{contracts/}. Message catalog in \path{docs/catalog.md}.
+\item \textit{Frontend and browser tests}. Event discovery, checkout, wallet, organizer tools and moderation. \path{frontend/src/} and \path{frontend/tests/}
+\end{enumerate}
+\section*{Illustrations}
+The interface figures show the EventHub application with synthetic accounts. The architecture figures come from the project's Mermaid sources. The INPT mark and campus illustration are from the supplied academic report template.

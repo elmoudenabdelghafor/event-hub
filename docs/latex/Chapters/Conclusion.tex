@@ -1,0 +1,8 @@
+\chapter{Conclusion}
+
+EventHub demonstrates the full path from company onboarding to ticket admission, refunds and replay. The local experiments support the seat-allocation and idempotency design and expose measurable cross-tenant contention. Longer workloads, broker recovery tests and hosted-provider verification are the next steps toward a production deployment.
+
+\section{Priorities for a hosted pilot}
+The first pilot should use a small group of organizers, private storage and a verified email sender. A useful acceptance exercise would interrupt the consumer immediately after it writes a ticket. Operators should be able to reconcile the order, find one usable artifact and confirm a single delivery.
+
+A second experiment should repeat the two-tenant workload for a longer period while measuring queue age and database lock waits. Those observations would distinguish a bottleneck in shared infrastructure from a slow external provider.

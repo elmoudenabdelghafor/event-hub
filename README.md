@@ -185,17 +185,12 @@ The equivalent Make targets are `make up` and `make demo`. The scenario seeds tw
 
 Open [Grafana operations](http://127.0.0.1:13000/d/eventhub) for rate, errors, p95, circuit state and deferred payments. Use [Prometheus targets](http://127.0.0.1:9090/targets) to diagnose missing panels. Allow at least two scrapes after traffic begins. Readiness is at /ready and liveness at /health. If host ports clash, change FRONTEND_PORT, GATEWAY_PORT, GRAFANA_PORT, JAEGER_PORT or PROMETHEUS_PORT before starting. Preserve database passwords when reusing volumes.
 
-### Rebuild the PDF on Windows
+### Rebuild the academic report
 
-Install Node, Edge, Python and the frontend packages. The generator renders the repository's Markdown and Mermaid diagrams locally.
+[Read the PDF](docs/EventHub.pdf) or [download the editable project](docs/EventHub-LaTeX.zip). In Overleaf, upload the ZIP as a project, choose main.tex and compile with pdfLaTeX. All screenshots, logos and diagrams are included.
 
-```powershell
-python -m pip install Markdown==3.8.2
-npm.cmd install --prefix .venv/report --no-audit --no-fund mermaid@11.12.2
-python scripts/report.py
-cd frontend
-npm.cmd ci
-node report.cjs
-```
+The source of the PDF is [docs/latex/main.tex](docs/latex/main.tex). The cover metadata is defined at the top of that file. The role-based guide lives in Chapters/Walkthrough.tex. The original Markdown report remains a technical reference.
+
+Run `python scripts/report.py` from the root with Python 3.11 and either a local TeX Live installation with latexmk or Docker Desktop. The Docker path uses scripts/report.Dockerfile. A successful build replaces both the PDF and the source ZIP without starting the application.
 
 For a new recording, install Playwright FFmpeg using `npx playwright install ffmpeg` in frontend. Set TEST_WORKSPACES and RECORD_DEMO to 1 and run `npm test -- --workers=1` against the default local stack. This creates synthetic accounts and replaces the backup video.

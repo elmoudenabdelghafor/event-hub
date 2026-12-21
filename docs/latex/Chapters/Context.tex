@@ -1,0 +1,18 @@
+\chapter{Context and problem}
+
+An organizer needs to publish events, control ticket capacity and apply its own fees, branding and cancellation rules. An attendee needs one account across organizers. A shared platform reduces duplicated infrastructure while introducing a risk that an organizer can see or change another company's data. A flash sale introduces a second risk when concurrent purchases compete for the last seats.
+
+The gateway authenticates requests and enforces tenant boundaries. Catalog supports draft creation, ticket definitions, moderation and public search. Booking coordinates seat holds, simulated payment, ticket issuance and refunds. Reporting serves organizer totals and Notification handles attendee messages.
+
+\section{A purchase from two perspectives}
+At a concert entrance, a member of staff needs an immediate answer about one ticket. In the office, an organizer can tolerate a short delay while the sales dashboard catches up. These different expectations explain why the admission endpoint reads the current ticket stream while the dashboard reads an asynchronous projection.
+
+\section{System context}
+
+\diagram{report0}{Actors and external providers}
+
+\clearpage
+\section{Local deployment}
+The browser reaches the gateway through the front end. Services use their own databases. The broker carries events between the workers, and the collector forwards spans to Jaeger.
+
+\diagram{report1}{Local deployment and database ownership}
