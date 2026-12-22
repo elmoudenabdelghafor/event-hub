@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="300" viewBox="0 0 1200 300" font-family="Arial, sans-serif">
+  <title>EventHub — From event discovery to QR check-in</title>
+  <defs>
+    <linearGradient id="night" x2="1" y2=".3"><stop stop-color="#101521"/><stop offset="1" stop-color="#1a2b42"/></linearGradient>
+    <linearGradient id="paper" x2="1" y2="1"><stop stop-color="#ff9360"/><stop offset="1" stop-color="#ff602f"/></linearGradient>
+    <clipPath id="edge"><rect width="1200" height="300" rx="24"/></clipPath>
+  </defs>
+  <g clip-path="url(#edge)">
+    <rect width="1200" height="300" fill="url(#night)"/>
+    <g fill="none" stroke="#60809c" opacity=".25" stroke-width="2">
+      <circle cx="937" cy="150" r="191"/><circle cx="937" cy="150" r="230"/><circle cx="937" cy="150" r="269"/><circle cx="937" cy="150" r="308"/>
+    </g>
+    <g transform="translate(72 76) scale(2.1)"><g fill="#ff602f" transform="skewX(-16) translate(7 0)"><rect x="2" y="4" width="31" height="8" rx="3"/><rect x="2" y="16" width="22" height="8" rx="3"/><rect x="2" y="28" width="31" height="8" rx="3"/></g></g>
+    <text x="169" y="147" fill="white" font-weight="700" font-size="87" letter-spacing="-4">EventHub</text>
+    <text x="78" y="212" fill="#d6e1f1" font-size="31">From event discovery to QR check-in</text>
+    <g transform="translate(760 59) rotate(-9 176 91)" fill="#151d2b">
+      <path fill="url(#paper)" d="M18 0H267a12 12 0 0 0 24 0H334Q352 0 352 18V164Q352 182 334 182H291a12 12 0 0 0-24 0H18Q0 182 0 164V18Q0 0 18 0Z"/>
+      <path d="M279 22V160" stroke="#632c24" stroke-width="2" stroke-dasharray="6 6"/>
+      <text x="32" y="48" font-size="16" font-weight="700" letter-spacing="4">EVENTHUB</text>
+      <text x="30" y="96" font-size="38" font-weight="900">ADMIT ONE</text>
+      <rect x="34" y="120" width="2" height="31"/><rect x="40" y="120" width="4" height="31"/><rect x="46" y="120" width="1" height="31"/><rect x="52" y="120" width="3" height="31"/><rect x="58" y="120" width="2" height="31"/><rect x="64" y="120" width="1" height="31"/><rect x="70" y="120" width="4" height="31"/><rect x="76" y="120" width="3" height="31"/><rect x="82" y="120" width="2" height="31"/><rect x="88" y="120" width="4" height="31"/><rect x="94" y="120" width="2" height="31"/><rect x="100" y="120" width="1" height="31"/><rect x="106" y="120" width="3" height="31"/><rect x="112" y="120" width="4" height="31"/><rect x="118" y="120" width="2" height="31"/><rect x="124" y="120" width="3" height="31"/><rect x="130" y="120" width="1" height="31"/><rect x="136" y="120" width="2" height="31"/><rect x="142" y="120" width="4" height="31"/><rect x="148" y="120" width="1" height="31"/><rect x="154" y="120" width="3" height="31"/><rect x="160" y="120" width="2" height="31"/><rect x="166" y="120" width="1" height="31"/><rect x="172" y="120" width="4" height="31"/><rect x="178" y="120" width="3" height="31"/><rect x="184" y="120" width="2" height="31"/><rect x="190" y="120" width="4" height="31"/><rect x="196" y="120" width="2" height="31"/><rect x="202" y="120" width="1" height="31"/><rect x="208" y="120" width="3" height="31"/><rect x="214" y="120" width="4" height="31"/><rect x="220" y="120" width="2" height="31"/><rect x="226" y="120" width="3" height="31"/><rect x="232" y="120" width="1" height="31"/>
+      <text transform="translate(323 148) rotate(-90)" font-size="19" letter-spacing="3" font-weight="700">EH / 001</text>
+    </g>
+  </g>
+</svg>
